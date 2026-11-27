@@ -1,0 +1,69 @@
+# Blueprint do Render: banco PostgreSQL + 3 serviços Docker.
+# No Render: New > Blueprint > selecione o repositório. Preencha as variáveis marcadas com sync:false.
+
+databases:
+  - name: cassino-banco
+    plan: free
+    databaseName: cassino_platform
+    user: cassino
+
+services:
+  - type: web
+    name: cassino-backend
+    runtime: docker
+    plan: free
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/saude
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MODO_OPERACAO
+        value: sandbox
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cassino-banco
+          property: connectionString
+      - key: DIRECT_URL
+        fromDatabase:
+          name: cassino-banco
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRACAO
+        value: 15m
+      - key: SESSAO_DURACAO_DIAS
+        value: "30"
+      - key: PROXIES_CONFIAVEIS
+        value: "2"
+      # Ex.: https://cassino-jogador.onrender.com,https://cassino-administrador.onrender.com
+      - key: CORS_ORIGINS
+        sync: false
+      - key: EXECUTAR_SEMENTE
+        value: "true"
+      - key: ADMIN_INICIAL_EMAIL
+        sync: false
+      - key: ADMIN_INICIAL_SENHA
+        sync: false
+
+  - type: web
+    name: cassino-jogador
+    runtime: docker
+    plan: free
+    dockerContext: ./frontend-jogador
+    dockerfilePath: ./frontend-jogador/Dockerfile
+    envVars:
+      # URL do backend usada em runtime pelo proxy /api (não exige rebuild ao alterar). Ex.: https://cassino-backend.onrender.com
+      - key: API_INTERNA_URL
+        sync: false
+
+  - type: web
+    name: cassino-administrador
+    runtime: docker
+    plan: free
+    dockerContext: ./frontend-administrador
+    dockerfilePath: ./frontend-administrador/Dockerfile
+    envVars:
+      # URL do backend usada em runtime pelo proxy /api (não exige rebuild ao alterar). Ex.: https://cassino-backend.onrender.com
+      - key: API_INTERNA_URL
+        sync: false

@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-semente
+coverage
+testes
+scripts
+.env
+.env.*
+!.env.example
+.configuracoes-locais.json
+*.log
+Dockerfile
+.dockerignore

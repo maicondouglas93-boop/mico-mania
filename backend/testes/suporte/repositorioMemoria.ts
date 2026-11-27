@@ -1,0 +1,2029 @@
+import { randomUUID } from 'node:crypto';
+import { ErroAplicacao } from '../../src/intermediarios/tratadorErros';
+import {
+  ConfiguracaoJogoRegistro,
+  EstatisticasJogoAuditoria,
+  RepositorioAuditoria,
+  ResumoSaquesPorStatus,
+  RodadaJogoAdminRegistro,
+  TipoJogoSistema,
+} from '../../src/modelos/auditoriaModelo';
+import {
+  RepositorioCacaNiquel,
+  RodadaCacaNiquelRegistro,
+} from '../../src/modelos/cacaNiquelModelo';
+import {
+  construirPartidaCampoMinadoPublica,
+  RepositorioCampoMinado,
+  ResultadoAcaoCampoMinado,
+  RodadaCampoMinadoRegistro,
+  StatusPartidaCampoMinadoSistema,
+} from '../../src/modelos/campoMinadoModelo';
+import {
+  LancamentoLedgerRegistro,
+  RepositorioCarteira,
+} from '../../src/modelos/carteiraModelo';
+import {
+  RepositorioDadoJusto,
+  RodadaDadoJustoRegistro,
+} from '../../src/modelos/dadoJustoModelo';
+import {
+  DepositoPixRegistro,
+  RepositorioDeposito,
+} from '../../src/modelos/depositoModelo';
+import {
+  RepositorioRoleta,
+  RodadaRoletaRegistro,
+} from '../../src/modelos/roletaModelo';
+import {
+  RepositorioSaque,
+  SolicitacaoSaqueRegistro,
+  StatusSaqueSistema,
+} from '../../src/modelos/saqueModelo';
+import {
+  RepositorioTigreDaSorte,
+  RodadaTigreRegistro,
+} from '../../src/modelos/tigreDaSorteModelo';
+import {
+  PapelUsuarioSistema,
+  paraUsuarioPublico,
+  RepositorioUsuario,
+  UsuarioRegistro,
+} from '../../src/modelos/usuarioModelo';
+import { RepositoriosApi } from '../../src/rotas/indiceRotas';
+import {
+  calcularMultiplicadorCampoMinado,
+  calcularValorPremioCampoMinadoCentavos,
+  TOTAL_CELULAS_CAMPO_MINADO,
+} from '../../src/utilitarios/campoMinado';
+import { deCentavos } from '../../src/utilitarios/moeda';
+
+export type RodadaGenericaRegistro =
+  | RodadaRoletaRegistro
+  | RodadaDadoJustoRegistro
+  | RodadaCacaNiquelRegistro
+  | RodadaTigreRegistro
+  | RodadaCampoMinadoRegistro;
+
+export interface BancoMemoriaTeste {
+  usuarios: Map<string, UsuarioRegistro>;
+  lancamentos: LancamentoLedgerRegistro[];
+  saques: Map<string, SolicitacaoSaqueRegistro>;
+  rodadas: RodadaGenericaRegistro[];
+  configuracoesJogos: ConfiguracaoJogoRegistro[];
+  depositos: Map<string, DepositoPixRegistro>;
+  repositorios: RepositoriosApi;
+  inserirUsuario(dados: {
+    id?: string;
+    nomeCompleto: string;
+    email: string;
+    cpf?: string | null;
+    dataNascimento?: Date | null;
+    senhaHash: string;
+    papel?: PapelUsuarioSistema;
+    ativo?: boolean;
+    saldoDisponivelCentavos?: number;
+    saldoBloqueadoCentavos?: number;
+  }): UsuarioRegistro;
+}
+
+/**
+ * Cria repositórios em memória com comportamento transacional, idempotência e bloqueio de saldo
+ * equivalentes aos repositórios Prisma/PostgreSQL para uso nos testes automatizados.
+ */
+export function criarBancoMemoriaTeste(): BancoMemoriaTeste {
+  const usuarios = new Map<string, UsuarioRegistro>();
+  const lancamentos: LancamentoLedgerRegistro[] = [];
+  const saques = new Map<string, SolicitacaoSaqueRegistro>();
+  const rodadas: RodadaGenericaRegistro[] = [];
+  const configuracoesJogos: ConfiguracaoJogoRegistro[] = [];
+  const depositos = new Map<string, DepositoPixRegistro>();
+  const partidasCampoMinado: Array<{
+    id: string;
+    usuarioId: string;
+    status: StatusPartidaCampoMinadoSistema;
+    valorApostadoCentavos: number;
+    quantidadeMinas: number;
+    posicoesMinas: number[];
+    celulasReveladas: number[];
+    celulaMinaAtingida: number | null;
+    sementeVerificacao: string;
+    hashTabuleiro: string;
+    rtpTeoricoPercentual: number;
+    margemCasaPercentual: number;
+    multiplicadorAtual: number;
+    valorPremioCentavos: number;
+    chaveIdempotencia: string;
+    rodadaJogoId: string | null;
+    criadoEm: string;
+    encerradaEm: string | null;
+  }> = [];
+  let contadorTempoMs = Date.now();
+
+  const proximoTimestamp = (): string => {
+    contadorTempoMs += 1;
+    return new Date(contadorTempoMs).toISOString();
+  };
+
+  const repositorioUsuario: RepositorioUsuario = {
+    async buscarPorId(id) {
+      return usuarios.get(id) ?? null;
+    },
+    async buscarPorEmail(email) {
+      for (const u of usuarios.values()) {
+        if (u.email === email) {
+          return u;
+        }
+      }
+      return null;
+    },
+    async buscarPorCpf(cpf) {
+      for (const u of usuarios.values()) {
+        if (u.cpf === cpf) {
+          return u;
+        }
+      }
+      return null;
+    },
+    async criar(dados) {
+      const agora = new Date(proximoTimestamp());
+      const usuario: UsuarioRegistro = {
+        id: randomUUID(),
+        nomeCompleto: dados.nomeCompleto,
+        email: dados.email,
+        cpf: dados.cpf,
+        dataNascimento: dados.dataNascimento,
+        senhaHash: dados.senhaHash,
+        papel: dados.papel ?? 'JOGADOR',
+        ativo: true,
+        asaasClienteId: null,
+        saldoDisponivelCentavos: dados.saldoInicialCentavos ?? 0,
+        saldoBloqueadoCentavos: 0,
+        criadoEm: agora,
+        atualizadoEm: agora,
+      };
+      usuarios.set(usuario.id, usuario);
+      return usuario;
+    },
+  };
+
+  const repositorioCarteira: RepositorioCarteira = {
+    async obterSaldo(usuarioId) {
+      const usuario = usuarios.get(usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      return {
+        saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+        saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+        moeda: 'BRL',
+      };
+    },
+
+    async listarExtrato(usuarioId, paginacao) {
+      const filtrados = lancamentos
+        .filter((l) => l.usuarioId === usuarioId)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtrados.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtrados.length,
+      };
+    },
+
+    async creditarManualmente(comando) {
+      const existente = lancamentos.find(
+        (l) => l.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada para outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId);
+        if (!usuarioAtual) {
+          throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+        }
+        return {
+          lancamento: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+
+      const saldoAnterior = usuario.saldoDisponivelCentavos;
+      const saldoPosterior = saldoAnterior + comando.valorCentavos;
+      usuario.saldoDisponivelCentavos = saldoPosterior;
+
+      const lancamento: LancamentoLedgerRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: comando.tipo,
+        valor: deCentavos(comando.valorCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(saldoPosterior),
+        referenciaId: null,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        descricao: comando.descricao,
+        metadados: comando.metadados ?? null,
+        criadoEm: proximoTimestamp(),
+      };
+      lancamentos.push(lancamento);
+
+      return {
+        lancamento,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+  };
+
+  const repositorioSaque: RepositorioSaque = {
+    async solicitarSaque(comando) {
+      const lancamentoExistente = lancamentos.find(
+        (l) => l.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (lancamentoExistente) {
+        if (lancamentoExistente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada para outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        if (lancamentoExistente.referenciaId) {
+          const saqueExistente = saques.get(lancamentoExistente.referenciaId);
+          const usuarioAtual = usuarios.get(comando.usuarioId);
+          if (saqueExistente && usuarioAtual) {
+            return {
+              solicitacao: saqueExistente,
+              saldo: {
+                saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+                saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+                moeda: 'BRL',
+              },
+            };
+          }
+        }
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para solicitar o saque.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const saldoAnterior = usuario.saldoDisponivelCentavos;
+      const saldoPosterior = saldoAnterior - comando.valorCentavos;
+      usuario.saldoDisponivelCentavos = saldoPosterior;
+      usuario.saldoBloqueadoCentavos += comando.valorCentavos;
+
+      const agora = proximoTimestamp();
+      const solicitacao: SolicitacaoSaqueRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        valor: deCentavos(comando.valorCentavos),
+        tipoChavePix: comando.tipoChavePix,
+        chavePix: comando.chavePix,
+        nomeTitular: comando.nomeTitular,
+        cpfTitular: comando.cpfTitular ?? null,
+        status: 'PENDENTE',
+        avaliadoPorId: null,
+        avaliadoEm: null,
+        pagoEm: null,
+        identificadorPix: null,
+        comprovanteUrl: null,
+        observacaoAdmin: null,
+        motivoRejeicao: null,
+        criadoEm: agora,
+        atualizadoEm: agora,
+      };
+      saques.set(solicitacao.id, solicitacao);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'SAQUE_BLOQUEIO',
+        valor: deCentavos(-comando.valorCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(saldoPosterior),
+        referenciaId: solicitacao.id,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        descricao: `Reserva de saldo para saque manual via Pix (${comando.tipoChavePix})`,
+        metadados: { solicitacaoSaqueId: solicitacao.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        solicitacao,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async listarPorUsuario(usuarioId, filtro) {
+      const filtrados = Array.from(saques.values())
+        .filter((s) => s.usuarioId === usuarioId && (!filtro.status || s.status === filtro.status))
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        itens: filtrados.slice(inicio, inicio + filtro.limite),
+        pagina: filtro.pagina,
+        limite: filtro.limite,
+        total: filtrados.length,
+      };
+    },
+
+    async listarTodos(filtro) {
+      const filtrados = Array.from(saques.values())
+        .filter((s) => !filtro.status || s.status === filtro.status)
+        .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        itens: filtrados.slice(inicio, inicio + filtro.limite),
+        pagina: filtro.pagina,
+        limite: filtro.limite,
+        total: filtrados.length,
+      };
+    },
+
+    async marcarEmAnalise(saqueId, adminId) {
+      const saque = saques.get(saqueId);
+      if (!saque) {
+        throw new ErroAplicacao('Solicitação de saque não encontrada.', 404, 'SAQUE_NAO_ENCONTRADO');
+      }
+      if (saque.status !== 'PENDENTE') {
+        throw new ErroAplicacao(
+          `Somente saques PENDENTE podem entrar em análise (status atual: ${saque.status}).`,
+          409,
+          'TRANSICAO_SAQUE_INVALIDA',
+        );
+      }
+      const agora = proximoTimestamp();
+      saque.status = 'EM_ANALISE';
+      saque.avaliadoPorId = adminId;
+      saque.avaliadoEm = agora;
+      saque.atualizadoEm = agora;
+      return saque;
+    },
+
+    async cancelarPeloJogador(saqueId, usuarioId) {
+      const saque = saques.get(saqueId);
+      if (!saque) {
+        throw new ErroAplicacao('Solicitação de saque não encontrada.', 404, 'SAQUE_NAO_ENCONTRADO');
+      }
+      if (saque.usuarioId !== usuarioId) {
+        throw new ErroAplicacao(
+          'Você não tem permissão para cancelar esta solicitação de saque.',
+          403,
+          'ACESSO_NEGADO',
+        );
+      }
+      if (saque.status !== 'PENDENTE') {
+        throw new ErroAplicacao(
+          `Não é possível cancelar um saque com status ${saque.status}.`,
+          409,
+          'TRANSICAO_SAQUE_INVALIDA',
+        );
+      }
+      const usuario = usuarios.get(usuarioId)!;
+      const valorCentavos = Math.round(saque.valor * 100);
+      const saldoAnterior = usuario.saldoDisponivelCentavos;
+      usuario.saldoDisponivelCentavos += valorCentavos;
+      usuario.saldoBloqueadoCentavos -= valorCentavos;
+      saque.status = 'CANCELADO';
+      saque.atualizadoEm = proximoTimestamp();
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId,
+        tipo: 'SAQUE_ESTORNADO',
+        valor: deCentavos(valorCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(usuario.saldoDisponivelCentavos),
+        referenciaId: saque.id,
+        chaveIdempotencia: `saque:cancelamento:${saque.id}`,
+        descricao: 'Estorno de saque cancelado pelo jogador',
+        metadados: { solicitacaoSaqueId: saque.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        solicitacao: saque,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async aprovarPagamentoManual(comando) {
+      const saque = saques.get(comando.saqueId);
+      if (!saque) {
+        throw new ErroAplicacao('Solicitação de saque não encontrada.', 404, 'SAQUE_NAO_ENCONTRADO');
+      }
+      if (saque.status !== 'PENDENTE' && saque.status !== 'EM_ANALISE') {
+        throw new ErroAplicacao(
+          `Saque não pode ser aprovado no status atual (${saque.status}).`,
+          409,
+          'TRANSICAO_SAQUE_INVALIDA',
+        );
+      }
+
+      const usuario = usuarios.get(saque.usuarioId)!;
+      const valorCentavos = Math.round(saque.valor * 100);
+      usuario.saldoBloqueadoCentavos -= valorCentavos;
+
+      const agora = proximoTimestamp();
+      saque.status = 'PAGO';
+      saque.avaliadoPorId = comando.adminId;
+      saque.avaliadoEm = saque.avaliadoEm ?? agora;
+      saque.pagoEm = agora;
+      saque.identificadorPix = comando.identificadorPix ?? null;
+      saque.comprovanteUrl = comando.comprovanteUrl ?? null;
+      saque.observacaoAdmin = comando.observacaoAdmin ?? null;
+      saque.atualizadoEm = agora;
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'SAQUE_CONCLUIDO',
+        valor: 0,
+        saldoAnterior: deCentavos(usuario.saldoDisponivelCentavos),
+        saldoPosterior: deCentavos(usuario.saldoDisponivelCentavos),
+        referenciaId: saque.id,
+        chaveIdempotencia: `saque:conclusao:${saque.id}`,
+        descricao: `Saque manual via Pix liquidado (R$ ${saque.valor.toFixed(2)})`,
+        metadados: { solicitacaoSaqueId: saque.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        solicitacao: saque,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async rejeitarSaque(comando) {
+      const saque = saques.get(comando.saqueId);
+      if (!saque) {
+        throw new ErroAplicacao('Solicitação de saque não encontrada.', 404, 'SAQUE_NAO_ENCONTRADO');
+      }
+      if (saque.status !== 'PENDENTE' && saque.status !== 'EM_ANALISE') {
+        throw new ErroAplicacao(
+          `Saque não pode ser rejeitado no status atual (${saque.status}).`,
+          409,
+          'TRANSICAO_SAQUE_INVALIDA',
+        );
+      }
+
+      const usuario = usuarios.get(saque.usuarioId)!;
+      const valorCentavos = Math.round(saque.valor * 100);
+      const saldoAnterior = usuario.saldoDisponivelCentavos;
+      usuario.saldoBloqueadoCentavos -= valorCentavos;
+      usuario.saldoDisponivelCentavos += valorCentavos;
+
+      const agora = proximoTimestamp();
+      saque.status = 'REJEITADO';
+      saque.avaliadoPorId = comando.adminId;
+      saque.avaliadoEm = saque.avaliadoEm ?? agora;
+      saque.motivoRejeicao = comando.motivoRejeicao;
+      saque.observacaoAdmin = comando.observacaoAdmin ?? null;
+      saque.atualizadoEm = agora;
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'SAQUE_ESTORNADO',
+        valor: deCentavos(valorCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(usuario.saldoDisponivelCentavos),
+        referenciaId: saque.id,
+        chaveIdempotencia: `saque:rejeicao:${saque.id}`,
+        descricao: `Estorno de saque rejeitado: ${comando.motivoRejeicao}`,
+        metadados: { solicitacaoSaqueId: saque.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        solicitacao: saque,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+  };
+
+  const repositorioRoleta: RepositorioRoleta = {
+    async executarRodada(comando) {
+      const existente = rodadas.find(
+        (r) => r.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        return {
+          rodada: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para realizar esta aposta.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const avaliacao = comando.avaliarRodada();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      const saldoFinal = saldoAposDebito + avaliacao.valorPremioCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const rodada: RodadaRoletaRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipoJogo: 'ROLETA_EUROPEIA',
+        valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+        multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+        valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+        lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+        rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+        margemCasaPercentual: avaliacao.margemCasaPercentual,
+        entradaAposta: comando.entradaAposta,
+        resultadoSorteio: {
+          ganhou: avaliacao.ganhou,
+          numeroSorteado: avaliacao.numeroSorteado,
+          corSorteada: avaliacao.corSorteada,
+        },
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: proximoTimestamp(),
+      };
+      rodadas.push(rodada);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-avaliacao.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:aposta:${rodada.id}`,
+        descricao: 'Débito de aposta na Roleta Europeia',
+        metadados: { rodadaId: rodada.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (avaliacao.valorPremioCentavos > 0) {
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'PREMIO_CREDITADO',
+          valor: deCentavos(avaliacao.valorPremioCentavos),
+          saldoAnterior: deCentavos(saldoAposDebito),
+          saldoPosterior: deCentavos(saldoFinal),
+          referenciaId: rodada.id,
+          chaveIdempotencia: `rodada:premio:${rodada.id}`,
+          descricao: `Prêmio da Roleta Europeia (número ${avaliacao.numeroSorteado})`,
+          metadados: { rodadaId: rodada.id },
+          criadoEm: proximoTimestamp(),
+        });
+      }
+
+      return {
+        rodada,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaRoletaRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'ROLETA_EUROPEIA',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
+  const repositorioDadoJusto: RepositorioDadoJusto = {
+    async executarRodada(comando) {
+      const existente = rodadas.find(
+        (r): r is RodadaDadoJustoRegistro =>
+          r.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        return {
+          rodada: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para realizar esta aposta.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const avaliacao = comando.avaliarRodada();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      const saldoFinal = saldoAposDebito + avaliacao.valorPremioCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const rodada: RodadaDadoJustoRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipoJogo: 'DADO_JUSTO',
+        valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+        multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+        valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+        lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+        rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+        margemCasaPercentual: avaliacao.margemCasaPercentual,
+        entradaAposta: comando.entradaAposta,
+        resultadoSorteio: {
+          ganhou: avaliacao.ganhou,
+          numeroSorteado: avaliacao.numeroSorteado,
+          direcao: avaliacao.direcao,
+          alvo: avaliacao.alvo,
+          probabilidadeVitoria: avaliacao.probabilidadeVitoria,
+        },
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: proximoTimestamp(),
+      };
+      rodadas.push(rodada);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-avaliacao.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:aposta:${rodada.id}`,
+        descricao: 'Débito de aposta no Dado Justo',
+        metadados: { rodadaId: rodada.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (avaliacao.valorPremioCentavos > 0) {
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'PREMIO_CREDITADO',
+          valor: deCentavos(avaliacao.valorPremioCentavos),
+          saldoAnterior: deCentavos(saldoAposDebito),
+          saldoPosterior: deCentavos(saldoFinal),
+          referenciaId: rodada.id,
+          chaveIdempotencia: `rodada:premio:${rodada.id}`,
+          descricao: `Prêmio do Dado Justo (sorteio ${avaliacao.numeroSorteado.toFixed(2)})`,
+          metadados: { rodadaId: rodada.id },
+          criadoEm: proximoTimestamp(),
+        });
+      }
+
+      return {
+        rodada,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaDadoJustoRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'DADO_JUSTO',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
+  const repositorioAuditoria: RepositorioAuditoria = {
+    async obterResumoPlataforma() {
+      let saldoTotalDisponivelCentavos = 0;
+      let saldoTotalBloqueadoCentavos = 0;
+      let usuariosAtivos = 0;
+      for (const u of usuarios.values()) {
+        saldoTotalDisponivelCentavos += u.saldoDisponivelCentavos;
+        saldoTotalBloqueadoCentavos += u.saldoBloqueadoCentavos;
+        if (u.ativo) {
+          usuariosAtivos += 1;
+        }
+      }
+
+      const mapaSaques = new Map<
+        StatusSaqueSistema,
+        { quantidade: number; valorTotalCentavos: number }
+      >();
+      let totalSacadoPagoCentavos = 0;
+      let quantidadeSaquesPendentes = 0;
+      let valorSaquesPendentesCentavos = 0;
+
+      for (const s of saques.values()) {
+        const atual = mapaSaques.get(s.status) ?? {
+          quantidade: 0,
+          valorTotalCentavos: 0,
+        };
+        const valorCent = Math.round(s.valor * 100);
+        atual.quantidade += 1;
+        atual.valorTotalCentavos += valorCent;
+        mapaSaques.set(s.status, atual);
+
+        if (s.status === 'PAGO') {
+          totalSacadoPagoCentavos += valorCent;
+        }
+        if (s.status === 'PENDENTE' || s.status === 'EM_ANALISE') {
+          quantidadeSaquesPendentes += 1;
+          valorSaquesPendentesCentavos += valorCent;
+        }
+      }
+
+      const saquesPorStatus: ResumoSaquesPorStatus[] = Array.from(
+        mapaSaques.entries(),
+      ).map(([status, dados]) => ({
+        status,
+        quantidade: dados.quantidade,
+        valorTotal: deCentavos(dados.valorTotalCentavos),
+      }));
+
+      let totalDepositadoCentavos = 0;
+      let quantidadeDepositosConfirmados = 0;
+      for (const d of depositos.values()) {
+        if (d.status === 'CONFIRMADO') {
+          totalDepositadoCentavos += Math.round(d.valor * 100);
+          quantidadeDepositosConfirmados += 1;
+        }
+      }
+
+      const mapaJogos = new Map<
+        TipoJogoSistema,
+        {
+          totalRodadas: number;
+          totalApostadoCentavos: number;
+          totalPremiosCentavos: number;
+          somaRtpTeorico: number;
+        }
+      >();
+      let totalApostadoGlobalCentavos = 0;
+      let totalPremiosGlobalCentavos = 0;
+
+      for (const r of rodadas) {
+        const atual = mapaJogos.get(r.tipoJogo) ?? {
+          totalRodadas: 0,
+          totalApostadoCentavos: 0,
+          totalPremiosCentavos: 0,
+          somaRtpTeorico: 0,
+        };
+        const apostadoCent = Math.round(r.valorApostado * 100);
+        const premioCent = Math.round(r.valorPremio * 100);
+        atual.totalRodadas += 1;
+        atual.totalApostadoCentavos += apostadoCent;
+        atual.totalPremiosCentavos += premioCent;
+        atual.somaRtpTeorico += r.rtpTeoricoPercentual;
+        mapaJogos.set(r.tipoJogo, atual);
+
+        totalApostadoGlobalCentavos += apostadoCent;
+        totalPremiosGlobalCentavos += premioCent;
+      }
+
+      const estatisticasJogos: EstatisticasJogoAuditoria[] = Array.from(
+        mapaJogos.entries(),
+      ).map(([tipoJogo, dados]) => ({
+        tipoJogo,
+        totalRodadas: dados.totalRodadas,
+        totalApostado: deCentavos(dados.totalApostadoCentavos),
+        totalPremios: deCentavos(dados.totalPremiosCentavos),
+        resultadoLiquidoCasa: deCentavos(
+          dados.totalApostadoCentavos - dados.totalPremiosCentavos,
+        ),
+        rtpObservadoPercentual:
+          dados.totalApostadoCentavos > 0
+            ? Number(
+                (
+                  (dados.totalPremiosCentavos / dados.totalApostadoCentavos) *
+                  100
+                ).toFixed(4),
+              )
+            : 0,
+        rtpTeoricoMedioPercentual: Number(
+          (dados.somaRtpTeorico / dados.totalRodadas).toFixed(4),
+        ),
+      }));
+
+      return {
+        totalUsuarios: usuarios.size,
+        usuariosAtivos,
+        usuariosBloqueados: usuarios.size - usuariosAtivos,
+        saldoTotalDisponivel: deCentavos(saldoTotalDisponivelCentavos),
+        saldoTotalBloqueado: deCentavos(saldoTotalBloqueadoCentavos),
+        totalDepositadoConfirmado: deCentavos(totalDepositadoCentavos),
+        quantidadeDepositosConfirmados,
+        totalSacadoPago: deCentavos(totalSacadoPagoCentavos),
+        quantidadeSaquesPendentes,
+        valorSaquesPendentes: deCentavos(valorSaquesPendentesCentavos),
+        totalApostadoGlobal: deCentavos(totalApostadoGlobalCentavos),
+        totalPremiosGlobal: deCentavos(totalPremiosGlobalCentavos),
+        ggrTotal: deCentavos(
+          totalApostadoGlobalCentavos - totalPremiosGlobalCentavos,
+        ),
+        fluxoCaixaLiquido: deCentavos(
+          totalDepositadoCentavos - totalSacadoPagoCentavos,
+        ),
+        moeda: 'BRL',
+        saquesPorStatus,
+        estatisticasJogos,
+      };
+    },
+
+    async listarLedgerGlobal(filtro) {
+      const filtrados = lancamentos
+        .filter(
+          (l) =>
+            (!filtro.usuarioId || l.usuarioId === filtro.usuarioId) &&
+            (!filtro.tipo || l.tipo === filtro.tipo),
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        itens: filtrados.slice(inicio, inicio + filtro.limite),
+        pagina: filtro.pagina,
+        limite: filtro.limite,
+        total: filtrados.length,
+      };
+    },
+
+    async listarUsuarios(filtro) {
+      const termo = filtro.busca?.trim().toLowerCase();
+      const filtrados = Array.from(usuarios.values())
+        .filter(
+          (u) =>
+            (!filtro.papel || u.papel === filtro.papel) &&
+            (filtro.ativo === undefined || u.ativo === filtro.ativo) &&
+            (!termo ||
+              u.nomeCompleto.toLowerCase().includes(termo) ||
+              u.email.toLowerCase().includes(termo) ||
+              (u.cpf ?? '').includes(termo)),
+        )
+        .sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime());
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        itens: filtrados.slice(inicio, inicio + filtro.limite).map(paraUsuarioPublico),
+        pagina: filtro.pagina,
+        limite: filtro.limite,
+        total: filtrados.length,
+      };
+    },
+
+    async obterDetalhesUsuario(usuarioId) {
+      const u = usuarios.get(usuarioId);
+      if (!u) return null;
+
+      let totalDepositadoCent = 0;
+      const depsUsuario = Array.from(depositos.values())
+        .filter((d) => d.usuarioId === usuarioId)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+      for (const d of depsUsuario) {
+        if (d.status === 'CONFIRMADO') {
+          totalDepositadoCent += Math.round(d.valor * 100);
+        }
+      }
+
+      let totalSacadoCent = 0;
+      const saquesUsuario = Array.from(saques.values())
+        .filter((s) => s.usuarioId === usuarioId)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+      for (const s of saquesUsuario) {
+        if (s.status === 'PAGO') {
+          totalSacadoCent += Math.round(s.valor * 100);
+        }
+      }
+
+      let totalApostadoCent = 0;
+      let totalPremiosCent = 0;
+      const rodadasUsuario = rodadas
+        .filter((r) => r.usuarioId === usuarioId)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+      for (const r of rodadasUsuario) {
+        totalApostadoCent += Math.round(r.valorApostado * 100);
+        totalPremiosCent += Math.round(r.valorPremio * 100);
+      }
+
+      const lancsUsuario = lancamentos
+        .filter((l) => l.usuarioId === usuarioId)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      return {
+        usuario: paraUsuarioPublico(u),
+        metricas: {
+          totalDepositado: deCentavos(totalDepositadoCent),
+          totalSacado: deCentavos(totalSacadoCent),
+          totalApostado: deCentavos(totalApostadoCent),
+          totalPremios: deCentavos(totalPremiosCent),
+          resultadoLiquidoCasa: deCentavos(totalApostadoCent - totalPremiosCent),
+          totalRodadas: rodadasUsuario.length,
+        },
+        ultimosSaques: saquesUsuario.slice(0, 10).map((s) => ({
+          id: s.id,
+          valor: s.valor,
+          status: s.status,
+          chavePix: s.chavePix,
+          tipoChavePix: s.tipoChavePix,
+          criadoEm: s.criadoEm,
+        })),
+        ultimosDepositos: depsUsuario.slice(0, 10).map((d) => ({
+          id: d.id,
+          valor: d.valor,
+          status: d.status,
+          criadoEm: d.criadoEm,
+        })),
+        ultimasRodadas: rodadasUsuario.slice(0, 10).map((r) => ({
+          id: r.id,
+          usuarioId: r.usuarioId,
+          nomeUsuario: u.nomeCompleto,
+          emailUsuario: u.email,
+          tipoJogo: r.tipoJogo,
+          valorApostado: r.valorApostado,
+          multiplicadorAplicado: r.multiplicadorAplicado,
+          valorPremio: r.valorPremio,
+          lucroLiquido: r.lucroLiquido,
+          rtpTeoricoPercentual: r.rtpTeoricoPercentual,
+          margemCasaPercentual: r.margemCasaPercentual,
+          criadoEm: r.criadoEm,
+        })),
+        ultimosLancamentos: lancsUsuario.slice(0, 15),
+      };
+    },
+
+    async atualizarStatusUsuario(usuarioId, ativo) {
+      const u = usuarios.get(usuarioId);
+      if (!u) return null;
+      u.ativo = ativo;
+      u.atualizadoEm = new Date(proximoTimestamp());
+      return paraUsuarioPublico(u);
+    },
+
+    async listarRodadasGlobal(filtro) {
+      const filtradas: RodadaJogoAdminRegistro[] = rodadas
+        .filter(
+          (r) =>
+            (!filtro.tipoJogo || r.tipoJogo === filtro.tipoJogo) &&
+            (!filtro.usuarioId || r.usuarioId === filtro.usuarioId) &&
+            (!filtro.apenasPremiadas || r.valorPremio > 0),
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))
+        .map((r) => {
+          const u = usuarios.get(r.usuarioId);
+          return {
+            id: r.id,
+            usuarioId: r.usuarioId,
+            nomeUsuario: u?.nomeCompleto ?? 'Usuário',
+            emailUsuario: u?.email ?? '-',
+            tipoJogo: r.tipoJogo,
+            valorApostado: r.valorApostado,
+            multiplicadorAplicado: r.multiplicadorAplicado,
+            valorPremio: r.valorPremio,
+            lucroLiquido: r.lucroLiquido,
+            rtpTeoricoPercentual: r.rtpTeoricoPercentual,
+            margemCasaPercentual: r.margemCasaPercentual,
+            criadoEm: r.criadoEm,
+          };
+        });
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + filtro.limite),
+        pagina: filtro.pagina,
+        limite: filtro.limite,
+        total: filtradas.length,
+      };
+    },
+
+    async listarConfiguracoesJogos(filtro) {
+      return configuracoesJogos
+        .filter(
+          (c) =>
+            (!filtro.tipoJogo || c.tipoJogo === filtro.tipoJogo) &&
+            (!filtro.apenasAtivas || c.ativa),
+        )
+        .sort(
+          (a, b) =>
+            a.tipoJogo.localeCompare(b.tipoJogo) || b.versao - a.versao,
+        );
+    },
+
+    async criarNovaVersaoConfiguracao(comando) {
+      const existentes = configuracoesJogos.filter(
+        (c) => c.tipoJogo === comando.tipoJogo,
+      );
+      const ultimaVersao = existentes.reduce(
+        (maior, c) => (c.versao > maior ? c.versao : maior),
+        0,
+      );
+
+      if (comando.ativa) {
+        for (const c of configuracoesJogos) {
+          if (c.tipoJogo === comando.tipoJogo) {
+            c.ativa = false;
+          }
+        }
+      }
+
+      const nova: ConfiguracaoJogoRegistro = {
+        id: randomUUID(),
+        tipoJogo: comando.tipoJogo,
+        versao: ultimaVersao + 1,
+        nomeExibicao: comando.nomeExibicao,
+        descricaoRegras: comando.descricaoRegras,
+        rtpTeoricoPercentual: comando.rtpTeoricoPercentual,
+        margemCasaPercentual: comando.margemCasaPercentual,
+        apostaMinima: deCentavos(comando.apostaMinimaCentavos),
+        apostaMaxima: deCentavos(comando.apostaMaximaCentavos),
+        parametros: comando.parametros,
+        ativa: comando.ativa,
+        criadoPorId: comando.criadoPorId,
+        criadoEm: proximoTimestamp(),
+      };
+      configuracoesJogos.push(nova);
+      return nova;
+    },
+
+    async ativarVersaoConfiguracao(configuracaoId) {
+      const alvo = configuracoesJogos.find((c) => c.id === configuracaoId);
+      if (!alvo) return null;
+
+      for (const c of configuracoesJogos) {
+        if (c.tipoJogo === alvo.tipoJogo) {
+          c.ativa = c.id === configuracaoId;
+        }
+      }
+
+      return alvo;
+    },
+  };
+
+  const repositorioDeposito: RepositorioDeposito = {
+    async buscarPorChaveIdempotencia(chaveIdempotencia) {
+      for (const d of depositos.values()) {
+        if (d.chaveIdempotencia === chaveIdempotencia) {
+          return d;
+        }
+      }
+      return null;
+    },
+
+    async buscarPorAsaasCobrancaId(asaasCobrancaId) {
+      for (const d of depositos.values()) {
+        if (d.asaasCobrancaId === asaasCobrancaId) {
+          return d;
+        }
+      }
+      return null;
+    },
+
+    async atualizarAsaasClienteIdUsuario(usuarioId, asaasClienteId) {
+      const usuario = usuarios.get(usuarioId);
+      if (usuario) {
+        usuario.asaasClienteId = asaasClienteId;
+      }
+    },
+
+    async criarDepositoPendente(comando) {
+      const agora = proximoTimestamp();
+      const registro: DepositoPixRegistro = {
+        id: randomUUID(),
+        usuarioId: comando.usuarioId,
+        asaasCobrancaId: comando.asaasCobrancaId,
+        asaasClienteId: comando.asaasClienteId,
+        valor: deCentavos(comando.valorCentavos),
+        status: 'PENDENTE',
+        pixCopiaECola: comando.pixCopiaECola,
+        qrCodeBase64: comando.qrCodeBase64,
+        expiraEm: comando.expiraEm ? comando.expiraEm.toISOString() : null,
+        confirmadoEm: null,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: agora,
+        atualizadoEm: agora,
+      };
+      depositos.set(registro.id, registro);
+      return registro;
+    },
+
+    async confirmarDepositoECreditarSaldo({ asaasCobrancaId }) {
+      let deposito: DepositoPixRegistro | undefined;
+      for (const d of depositos.values()) {
+        if (d.asaasCobrancaId === asaasCobrancaId) {
+          deposito = d;
+          break;
+        }
+      }
+
+      if (!deposito) {
+        return {
+          encontrado: false,
+          jaConfirmado: false,
+          deposito: null,
+          saldo: null,
+        };
+      }
+
+      const usuario = usuarios.get(deposito.usuarioId)!;
+      if (deposito.status === 'CONFIRMADO') {
+        return {
+          encontrado: true,
+          jaConfirmado: true,
+          deposito,
+          saldo: {
+            saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+        };
+      }
+
+      if (deposito.status !== 'PENDENTE') {
+        throw new ErroAplicacao(
+          `Depósito não pode ser confirmado no status atual (${deposito.status}).`,
+          409,
+          'TRANSICAO_DEPOSITO_INVALIDA',
+        );
+      }
+
+      const valorCentavos = Math.round(deposito.valor * 100);
+      const saldoAnterior = usuario.saldoDisponivelCentavos;
+      usuario.saldoDisponivelCentavos += valorCentavos;
+
+      const agora = proximoTimestamp();
+      deposito.status = 'CONFIRMADO';
+      deposito.confirmadoEm = agora;
+      deposito.atualizadoEm = agora;
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'DEPOSITO_PIX',
+        valor: deCentavos(valorCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(usuario.saldoDisponivelCentavos),
+        referenciaId: deposito.id,
+        chaveIdempotencia: `deposito:asaas:${asaasCobrancaId}`,
+        descricao: `Depósito Pix confirmado (R$ ${deposito.valor.toFixed(2)})`,
+        metadados: { depositoId: deposito.id, asaasCobrancaId },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        encontrado: true,
+        jaConfirmado: false,
+        deposito,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async atualizarStatusSemCredito(asaasCobrancaId, novoStatus) {
+      for (const d of depositos.values()) {
+        if (d.asaasCobrancaId === asaasCobrancaId) {
+          if (d.status === 'PENDENTE') {
+            d.status = novoStatus;
+            d.atualizadoEm = proximoTimestamp();
+          }
+          return d;
+        }
+      }
+      return null;
+    },
+
+    async listarPorUsuario(usuarioId, filtro) {
+      const filtrados = Array.from(depositos.values())
+        .filter(
+          (d) =>
+            d.usuarioId === usuarioId &&
+            (!filtro.status || d.status === filtro.status),
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        itens: filtrados.slice(inicio, inicio + filtro.limite),
+        pagina: filtro.pagina,
+        limite: filtro.limite,
+        total: filtrados.length,
+      };
+    },
+
+    async listarTodos(filtro) {
+      const filtrados = Array.from(depositos.values())
+        .filter((d) => !filtro.status || d.status === filtro.status)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        itens: filtrados.slice(inicio, inicio + filtro.limite),
+        pagina: filtro.pagina,
+        limite: filtro.limite,
+        total: filtrados.length,
+      };
+    },
+  };
+
+  const repositorioCacaNiquel: RepositorioCacaNiquel = {
+    async executarGiro(comando) {
+      const existente = rodadas.find(
+        (r): r is RodadaCacaNiquelRegistro =>
+          r.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        return {
+          rodada: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para girar.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const avaliacao = comando.avaliarGiro();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      const saldoFinal = saldoAposDebito + avaliacao.valorPremioCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const rodada: RodadaCacaNiquelRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipoJogo: 'CACA_NIQUEL',
+        valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+        multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+        valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+        lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+        rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+        margemCasaPercentual: avaliacao.margemCasaPercentual,
+        entradaAposta: comando.entradaAposta,
+        resultadoSorteio: {
+          ganhou: avaliacao.ganhou,
+          rolos: avaliacao.rolos,
+          combinacao: avaliacao.combinacao,
+          descricaoCombinacao: avaliacao.descricaoCombinacao,
+        },
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: proximoTimestamp(),
+      };
+      rodadas.push(rodada);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-avaliacao.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:aposta:${rodada.id}`,
+        descricao: 'Débito de giro no Caça-Níquel Mico Mania 777',
+        metadados: { rodadaId: rodada.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (avaliacao.valorPremioCentavos > 0) {
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'PREMIO_CREDITADO',
+          valor: deCentavos(avaliacao.valorPremioCentavos),
+          saldoAnterior: deCentavos(saldoAposDebito),
+          saldoPosterior: deCentavos(saldoFinal),
+          referenciaId: rodada.id,
+          chaveIdempotencia: `rodada:premio:${rodada.id}`,
+          descricao: `Prêmio Caça-Níquel (${avaliacao.descricaoCombinacao})`,
+          metadados: { rodadaId: rodada.id },
+          criadoEm: proximoTimestamp(),
+        });
+      }
+
+      return {
+        rodada,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaCacaNiquelRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'CACA_NIQUEL',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
+  const repositorioTigreDaSorte: RepositorioTigreDaSorte = {
+    async executarGiro(comando) {
+      const existente = rodadas.find(
+        (r): r is RodadaTigreRegistro =>
+          r.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        return {
+          rodada: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para girar.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const avaliacao = comando.avaliarGiro();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      const saldoFinal = saldoAposDebito + avaliacao.valorPremioCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const rodada: RodadaTigreRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipoJogo: 'TIGRE_DA_SORTE',
+        valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+        multiplicadorAplicado: avaliacao.multiplicadorTotal,
+        valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+        lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+        rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+        margemCasaPercentual: avaliacao.margemCasaPercentual,
+        entradaAposta: comando.entradaAposta,
+        resultadoSorteio: {
+          ganhou: avaliacao.ganhou,
+          grade: avaliacao.grade,
+          linhasVencedoras: avaliacao.linhasVencedoras,
+          bonusTelaCheia10x: avaliacao.bonusTelaCheia10x,
+          multiplicadorBaseLinhas: avaliacao.multiplicadorBaseLinhas,
+        },
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: proximoTimestamp(),
+      };
+      rodadas.push(rodada);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-avaliacao.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:aposta:${rodada.id}`,
+        descricao: 'Débito de giro no Tigre da Sorte 3x3',
+        metadados: { rodadaId: rodada.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (avaliacao.valorPremioCentavos > 0) {
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'PREMIO_CREDITADO',
+          valor: deCentavos(avaliacao.valorPremioCentavos),
+          saldoAnterior: deCentavos(saldoAposDebito),
+          saldoPosterior: deCentavos(saldoFinal),
+          referenciaId: rodada.id,
+          chaveIdempotencia: `rodada:premio:${rodada.id}`,
+          descricao: `Prêmio Tigre da Sorte (${avaliacao.multiplicadorTotal}x)`,
+          metadados: { rodadaId: rodada.id },
+          criadoEm: proximoTimestamp(),
+        });
+      }
+
+      return {
+        rodada,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaTigreRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'TIGRE_DA_SORTE',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
+  function mapearPartidaMemoria(p: (typeof partidasCampoMinado)[number]) {
+    return construirPartidaCampoMinadoPublica({
+      id: p.id,
+      usuarioId: p.usuarioId,
+      status: p.status,
+      valorApostadoCentavos: p.valorApostadoCentavos,
+      quantidadeMinas: p.quantidadeMinas,
+      posicoesMinas: p.posicoesMinas,
+      celulasReveladas: p.celulasReveladas,
+      celulaMinaAtingida: p.celulaMinaAtingida,
+      sementeVerificacao: p.sementeVerificacao,
+      hashTabuleiro: p.hashTabuleiro,
+      rtpTeoricoPercentual: p.rtpTeoricoPercentual,
+      margemCasaPercentual: p.margemCasaPercentual,
+      multiplicadorAtual: p.multiplicadorAtual,
+      valorPremioCentavos: p.valorPremioCentavos,
+      chaveIdempotencia: p.chaveIdempotencia,
+      criadoEm: p.criadoEm,
+      encerradaEm: p.encerradaEm,
+    });
+  }
+
+  function buscarPartidaMemoria(usuarioId: string, partidaId?: string) {
+    const partida = partidaId
+      ? partidasCampoMinado.find((p) => p.id === partidaId)
+      : [...partidasCampoMinado]
+          .reverse()
+          .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+
+    if (!partida) {
+      throw new ErroAplicacao(
+        'Nenhuma partida de Campo Minado em andamento encontrada.',
+        404,
+        'PARTIDA_NAO_ENCONTRADA',
+      );
+    }
+    if (partida.usuarioId !== usuarioId) {
+      throw new ErroAplicacao(
+        'Você não tem permissão para acessar esta partida.',
+        403,
+        'ACESSO_NEGADO',
+      );
+    }
+    if (partida.status !== 'EM_ANDAMENTO') {
+      throw new ErroAplicacao(
+        'Esta partida de Campo Minado já foi encerrada.',
+        409,
+        'PARTIDA_JA_ENCERRADA',
+      );
+    }
+    return partida;
+  }
+
+  function finalizarComPremioMemoria(
+    partida: (typeof partidasCampoMinado)[number],
+    usuario: UsuarioRegistro,
+    statusFinal: 'CASHOUT' | 'VITORIA_COMPLETA',
+    multiplicadorFinal: number,
+  ): ResultadoAcaoCampoMinado {
+    const valorPremioCentavos = calcularValorPremioCampoMinadoCentavos(
+      partida.valorApostadoCentavos,
+      multiplicadorFinal,
+    );
+    const saldoAnterior = usuario.saldoDisponivelCentavos;
+    const saldoFinal = saldoAnterior + valorPremioCentavos;
+    usuario.saldoDisponivelCentavos = saldoFinal;
+
+    const rodada: RodadaCampoMinadoRegistro = {
+      id: randomUUID(),
+      usuarioId: usuario.id,
+      tipoJogo: 'CAMPO_MINADO',
+      valorApostado: deCentavos(partida.valorApostadoCentavos),
+      multiplicadorAplicado: multiplicadorFinal,
+      valorPremio: deCentavos(valorPremioCentavos),
+      lucroLiquido: deCentavos(valorPremioCentavos - partida.valorApostadoCentavos),
+      rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+      margemCasaPercentual: partida.margemCasaPercentual,
+      entradaAposta: {
+        valorApostado: deCentavos(partida.valorApostadoCentavos),
+        quantidadeMinas: partida.quantidadeMinas,
+      },
+      resultadoSorteio: {
+        ganhou: true,
+        status: statusFinal,
+        quantidadeMinas: partida.quantidadeMinas,
+        gemasReveladas: partida.celulasReveladas.length,
+        celulasReveladas: [...partida.celulasReveladas],
+        posicoesMinas: [...partida.posicoesMinas],
+        celulaMinaAtingida: null,
+        hashTabuleiro: partida.hashTabuleiro,
+        sementeVerificacao: partida.sementeVerificacao,
+      },
+      chaveIdempotencia: `campo-minado:rodada:${partida.id}`,
+      criadoEm: proximoTimestamp(),
+    };
+    rodadas.push(rodada);
+
+    partida.status = statusFinal;
+    partida.multiplicadorAtual = multiplicadorFinal;
+    partida.valorPremioCentavos = valorPremioCentavos;
+    partida.rodadaJogoId = rodada.id;
+    partida.encerradaEm = proximoTimestamp();
+
+    if (valorPremioCentavos > 0) {
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'PREMIO_CREDITADO',
+        valor: deCentavos(valorPremioCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:premio:${rodada.id}`,
+        descricao: `Prêmio Campo Minado (${multiplicadorFinal}x)`,
+        metadados: { rodadaId: rodada.id, partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+    }
+
+    return {
+      partida: mapearPartidaMemoria(partida),
+      rodada,
+      saldo: {
+        saldoDisponivel: deCentavos(saldoFinal),
+        saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+        moeda: 'BRL',
+      },
+    };
+  }
+
+  const repositorioCampoMinado: RepositorioCampoMinado = {
+    async obterPartidaAtiva(usuarioId) {
+      const ativa = [...partidasCampoMinado]
+        .reverse()
+        .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+      return ativa ? mapearPartidaMemoria(ativa) : null;
+    },
+
+    async iniciarPartida(comando) {
+      const existente = partidasCampoMinado.find(
+        (p) => p.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        const rodadaExistente = existente.rodadaJogoId
+          ? ((rodadas.find((r) => r.id === existente.rodadaJogoId) as RodadaCampoMinadoRegistro | undefined) ?? null)
+          : null;
+        return {
+          partida: mapearPartidaMemoria(existente),
+          rodada: rodadaExistente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      const ativa = partidasCampoMinado.find(
+        (p) => p.usuarioId === comando.usuarioId && p.status === 'EM_ANDAMENTO',
+      );
+      if (ativa) {
+        throw new ErroAplicacao(
+          'Você já possui uma partida de Campo Minado em andamento. Conclua ou faça cashout antes de iniciar outra.',
+          409,
+          'PARTIDA_EM_ANDAMENTO',
+        );
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para iniciar o Campo Minado.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const tabuleiro = comando.gerarTabuleiro();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoFinal = saldoInicial - comando.valorApostadoCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const partida: (typeof partidasCampoMinado)[number] = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        status: 'EM_ANDAMENTO',
+        valorApostadoCentavos: comando.valorApostadoCentavos,
+        quantidadeMinas: comando.quantidadeMinas,
+        posicoesMinas: tabuleiro.posicoesMinas,
+        celulasReveladas: [],
+        celulaMinaAtingida: null,
+        sementeVerificacao: tabuleiro.sementeVerificacao,
+        hashTabuleiro: tabuleiro.hashTabuleiro,
+        rtpTeoricoPercentual: tabuleiro.rtpTeoricoPercentual,
+        margemCasaPercentual: tabuleiro.margemCasaPercentual,
+        multiplicadorAtual: 1,
+        valorPremioCentavos: 0,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        rodadaJogoId: null,
+        criadoEm: proximoTimestamp(),
+        encerradaEm: null,
+      };
+      partidasCampoMinado.push(partida);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-comando.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: partida.id,
+        chaveIdempotencia: `campo-minado:aposta:${partida.id}`,
+        descricao: `Débito de aposta no Campo Minado 5x5 (${comando.quantidadeMinas} mina(s))`,
+        metadados: { partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        partida: mapearPartidaMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async revelarCelula(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaMemoria(comando.usuarioId, comando.partidaId);
+      if (partida.celulasReveladas.includes(comando.posicao)) {
+        throw new ErroAplicacao(
+          'Esta casa do tabuleiro já foi revelada.',
+          409,
+          'CELULA_JA_REVELADA',
+        );
+      }
+
+      if (partida.posicoesMinas.includes(comando.posicao)) {
+        const rodada: RodadaCampoMinadoRegistro = {
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipoJogo: 'CAMPO_MINADO',
+          valorApostado: deCentavos(partida.valorApostadoCentavos),
+          multiplicadorAplicado: 0,
+          valorPremio: 0,
+          lucroLiquido: deCentavos(-partida.valorApostadoCentavos),
+          rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+          margemCasaPercentual: partida.margemCasaPercentual,
+          entradaAposta: {
+            valorApostado: deCentavos(partida.valorApostadoCentavos),
+            quantidadeMinas: partida.quantidadeMinas,
+          },
+          resultadoSorteio: {
+            ganhou: false,
+            status: 'DERROTA_MINA',
+            quantidadeMinas: partida.quantidadeMinas,
+            gemasReveladas: partida.celulasReveladas.length,
+            celulasReveladas: [...partida.celulasReveladas],
+            posicoesMinas: [...partida.posicoesMinas],
+            celulaMinaAtingida: comando.posicao,
+            hashTabuleiro: partida.hashTabuleiro,
+            sementeVerificacao: partida.sementeVerificacao,
+          },
+          chaveIdempotencia: `campo-minado:rodada:${partida.id}`,
+          criadoEm: proximoTimestamp(),
+        };
+        rodadas.push(rodada);
+
+        partida.status = 'DERROTA_MINA';
+        partida.celulaMinaAtingida = comando.posicao;
+        partida.multiplicadorAtual = 0;
+        partida.valorPremioCentavos = 0;
+        partida.rodadaJogoId = rodada.id;
+        partida.encerradaEm = proximoTimestamp();
+
+        return {
+          partida: mapearPartidaMemoria(partida),
+          rodada,
+          saldo: {
+            saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+        };
+      }
+
+      partida.celulasReveladas.push(comando.posicao);
+      const novoMult = calcularMultiplicadorCampoMinado(
+        partida.quantidadeMinas,
+        partida.celulasReveladas.length,
+        partida.rtpTeoricoPercentual,
+      );
+      partida.multiplicadorAtual = novoMult;
+
+      if (
+        partida.celulasReveladas.length >=
+        TOTAL_CELULAS_CAMPO_MINADO - partida.quantidadeMinas
+      ) {
+        return finalizarComPremioMemoria(
+          partida,
+          usuario,
+          'VITORIA_COMPLETA',
+          novoMult,
+        );
+      }
+
+      return {
+        partida: mapearPartidaMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async realizarCashout(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaMemoria(comando.usuarioId, comando.partidaId);
+      if (partida.celulasReveladas.length < 1) {
+        throw new ErroAplicacao(
+          'Revele ao menos 1 casa segura antes de realizar o cashout.',
+          422,
+          'NENHUMA_CELULA_REVELADA',
+        );
+      }
+
+      const multFinal = calcularMultiplicadorCampoMinado(
+        partida.quantidadeMinas,
+        partida.celulasReveladas.length,
+        partida.rtpTeoricoPercentual,
+      );
+
+      return finalizarComPremioMemoria(partida, usuario, 'CASHOUT', multFinal);
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaCampoMinadoRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'CAMPO_MINADO',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
+  return {
+    usuarios,
+    lancamentos,
+    saques,
+    rodadas,
+    configuracoesJogos,
+    depositos,
+    repositorios: {
+      usuario: repositorioUsuario,
+      carteira: repositorioCarteira,
+      saque: repositorioSaque,
+      roleta: repositorioRoleta,
+      dadoJusto: repositorioDadoJusto,
+      cacaNiquel: repositorioCacaNiquel,
+      tigreDaSorte: repositorioTigreDaSorte,
+      campoMinado: repositorioCampoMinado,
+      auditoria: repositorioAuditoria,
+      deposito: repositorioDeposito,
+    },
+    inserirUsuario(dados) {
+      const agora = new Date(proximoTimestamp());
+      const usuario: UsuarioRegistro = {
+        id: dados.id ?? randomUUID(),
+        nomeCompleto: dados.nomeCompleto,
+        email: dados.email.toLowerCase(),
+        cpf: dados.cpf ?? null,
+        dataNascimento: dados.dataNascimento ?? new Date('1995-05-10T00:00:00.000Z'),
+        senhaHash: dados.senhaHash,
+        papel: dados.papel ?? 'JOGADOR',
+        ativo: dados.ativo ?? true,
+        asaasClienteId: null,
+        saldoDisponivelCentavos: dados.saldoDisponivelCentavos ?? 0,
+        saldoBloqueadoCentavos: dados.saldoBloqueadoCentavos ?? 0,
+        criadoEm: agora,
+        atualizadoEm: agora,
+      };
+      usuarios.set(usuario.id, usuario);
+      return usuario;
+    },
+  };
+}

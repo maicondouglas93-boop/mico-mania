@@ -1,0 +1,199 @@
+import dotenv from 'dotenv';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { obterRegrasCacaNiquel } from '../src/utilitarios/cacaNiquel';
+import { obterRegrasCampoMinado } from '../src/utilitarios/campoMinado';
+import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
+import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
+import { gerarHashSenha } from '../src/utilitarios/senha';
+import { obterRegrasTigreDaSorte } from '../src/utilitarios/tigreDaSorte';
+import { normalizarCpf, validarCpf } from '../src/utilitarios/validacoesBrasil';
+
+dotenv.config({ quiet: true });
+
+async function executarSemente(): Promise<void> {
+  const prisma = new PrismaClient();
+
+  try {
+    const emailAdmin = (
+      process.env.ADMIN_INICIAL_EMAIL ?? 'admin@cassino-platform.local'
+    )
+      .trim()
+      .toLowerCase();
+    const senhaAdmin = process.env.ADMIN_INICIAL_SENHA ?? 'Admin@123456';
+    const nomeAdmin = (
+      process.env.ADMIN_INICIAL_NOME ?? 'Administrador Inicial'
+    ).trim();
+    const cpfAdmin = normalizarCpf(
+      process.env.ADMIN_INICIAL_CPF ?? '52998224725',
+    );
+
+    if (!validarCpf(cpfAdmin)) {
+      throw new Error('ADMIN_INICIAL_CPF inválido para execução do seed.');
+    }
+
+    if (senhaAdmin.length < 8) {
+      throw new Error(
+        'ADMIN_INICIAL_SENHA deve conter no mínimo 8 caracteres.',
+      );
+    }
+
+    let administrador = await prisma.usuario.findUnique({
+      where: { email: emailAdmin },
+    });
+
+    if (!administrador) {
+      const senhaHash = await gerarHashSenha(senhaAdmin);
+      administrador = await prisma.usuario.create({
+        data: {
+          nomeCompleto: nomeAdmin,
+          email: emailAdmin,
+          cpf: cpfAdmin,
+          dataNascimento: new Date('1990-01-01T00:00:00.000Z'),
+          senhaHash,
+          papel: 'ADMINISTRADOR',
+          ativo: true,
+          saldoDisponivel: '0.00',
+          saldoBloqueado: '0.00',
+        },
+      });
+      console.info(`[seed] Administrador criado: ${administrador.email}`);
+    } else {
+      console.info(`[seed] Administrador já existente: ${administrador.email}`);
+    }
+
+    const regrasRoleta = obterRegrasRoletaEuropeia();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'ROLETA_EUROPEIA',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'ROLETA_EUROPEIA',
+        versao: 1,
+        nomeExibicao: regrasRoleta.nomeExibicao,
+        descricaoRegras:
+          'Roleta Europeia de 37 casas (0 a 36) com sorteio criptográfico auditado.',
+        rtpTeoricoPercentual: regrasRoleta.rtpTeoricoPercentual.toFixed(4),
+        margemCasaPercentual: regrasRoleta.margemCasaPercentual.toFixed(4),
+        apostaMinima: regrasRoleta.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasRoleta.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasRoleta as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    const regrasDado = obterRegrasDadoJusto();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'DADO_JUSTO',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'DADO_JUSTO',
+        versao: 1,
+        nomeExibicao: regrasDado.nomeExibicao,
+        descricaoRegras:
+          'Dado Justo de 0.00 a 99.99 com escolha de alvo inteiro (2 a 98) e direção ABAIXO/ACIMA.',
+        rtpTeoricoPercentual: regrasDado.rtpTeoricoAlvoPercentual.toFixed(4),
+        margemCasaPercentual: regrasDado.margemCasaAlvoPercentual.toFixed(4),
+        apostaMinima: regrasDado.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasDado.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasDado as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    const regrasCacaNiquel = obterRegrasCacaNiquel();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'CACA_NIQUEL',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'CACA_NIQUEL',
+        versao: 1,
+        nomeExibicao: regrasCacaNiquel.nomeExibicao,
+        descricaoRegras:
+          'Caça-Níquel 3 rolos de 20 posições (8.000 combinações) com tabela fechada e RTP exato de 97,05%.',
+        rtpTeoricoPercentual: regrasCacaNiquel.rtpTeoricoPercentual.toFixed(4),
+        margemCasaPercentual: regrasCacaNiquel.margemCasaPercentual.toFixed(4),
+        apostaMinima: regrasCacaNiquel.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasCacaNiquel.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasCacaNiquel as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    const regrasTigre = obterRegrasTigreDaSorte();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'TIGRE_DA_SORTE',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'TIGRE_DA_SORTE',
+        versao: 1,
+        nomeExibicao: regrasTigre.nomeExibicao,
+        descricaoRegras:
+          'Grade 3x3 com 5 linhas de pagamento, símbolo WILD coringa e Bônus Tela Cheia 10x.',
+        rtpTeoricoPercentual: regrasTigre.rtpTeoricoPercentual.toFixed(4),
+        margemCasaPercentual: regrasTigre.margemCasaPercentual.toFixed(4),
+        apostaMinima: regrasTigre.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasTigre.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasTigre as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    const regrasCampoMinado = obterRegrasCampoMinado();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'CAMPO_MINADO',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'CAMPO_MINADO',
+        versao: 1,
+        nomeExibicao: regrasCampoMinado.nomeExibicao,
+        descricaoRegras: regrasCampoMinado.descricaoRegras,
+        rtpTeoricoPercentual: regrasCampoMinado.rtpTeoricoPercentual.toFixed(4),
+        margemCasaPercentual: regrasCampoMinado.margemCasaPercentual.toFixed(4),
+        apostaMinima: regrasCampoMinado.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasCampoMinado.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasCampoMinado as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    console.info(
+      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE e CAMPO_MINADO).',
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+executarSemente().catch((erro) => {
+  console.error('[seed] Falha ao executar semente do banco:', erro);
+  process.exit(1);
+});

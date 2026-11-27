@@ -1,0 +1,75 @@
+# Ambiente local completo: PostgreSQL + backend + site do jogador + painel admin.
+# Uso: docker compose up --build
+# Acesse: jogador http://localhost:3000 | admin http://localhost:3001 | API http://localhost:3333
+
+services:
+  banco:
+    image: postgres:17-alpine
+    container_name: cassino-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cassino
+      POSTGRES_PASSWORD: cassino_local_senha
+      POSTGRES_DB: cassino_platform
+    ports:
+      - "127.0.0.1:5440:5432"
+    volumes:
+      - cassino-dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cassino -d cassino_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: cassino-backend
+    restart: unless-stopped
+    depends_on:
+      banco:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      MODO_OPERACAO: sandbox
+      PORT: 3333
+      DATABASE_URL: postgresql://cassino:cassino_local_senha@banco:5432/cassino_platform
+      DIRECT_URL: postgresql://cassino:cassino_local_senha@banco:5432/cassino_platform
+      JWT_SECRET: ${JWT_SECRET:-segredo_local_docker_apenas_para_desenvolvimento_123}
+      JWT_EXPIRACAO: 15m
+      SESSAO_DURACAO_DIAS: "30"
+      COOKIE_SEGURO: "false"
+      PROXIES_CONFIAVEIS: "1"
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001
+      EXECUTAR_SEMENTE: "true"
+      ADMIN_INICIAL_EMAIL: admin@micomania.local
+      ADMIN_INICIAL_SENHA: Admin@123456
+    ports:
+      - "127.0.0.1:3333:3333"
+
+  jogador:
+    build:
+      context: ./frontend-jogador
+    container_name: cassino-jogador
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      API_INTERNA_URL: http://backend:3333
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  administrador:
+    build:
+      context: ./frontend-administrador
+    container_name: cassino-administrador
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      API_INTERNA_URL: http://backend:3333
+    ports:
+      - "127.0.0.1:3001:3001"
+
+volumes:
+  cassino-dados:

@@ -1,0 +1,27 @@
+{
+  "name": "cassino-platform-frontend-administrador",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Painel administrativo e de auditoria para a plataforma cassino-platform (Next.js + TypeScript).",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "verificar-tipos": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^1.80.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.3"
+  }
+}

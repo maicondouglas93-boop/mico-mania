@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="mm-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b1511" />
+      <stop offset="100%" stop-color="#090807" />
+    </linearGradient>
+    <linearGradient id="mm-ouro" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="50%" stop-color="#f5b82e" />
+      <stop offset="100%" stop-color="#b45309" />
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#mm-bg)" stroke="url(#mm-ouro)" stroke-width="3" />
+  <path
+    d="M17 24 L21 13 L29 20 L32 12 L35 20 L43 13 L47 24 Z"
+    fill="url(#mm-ouro)"
+    stroke="#fef3c7"
+    stroke-width="1.4"
+    stroke-linejoin="round"
+  />
+  <text
+    x="32"
+    y="47"
+    text-anchor="middle"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="900"
+    letter-spacing="-1"
+    fill="url(#mm-ouro)"
+  >
+    MM
+  </text>
+</svg>

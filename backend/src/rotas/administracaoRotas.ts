@@ -1,0 +1,167 @@
+import { RequestHandler, Router } from 'express';
+import {
+  criarAdministracaoControlador,
+  esquemaAprovarSaque,
+  esquemaCreditoManual,
+  esquemaRejeitarSaque,
+} from '../controladores/administracaoControlador';
+import {
+  criarAuditoriaControlador,
+  esquemaAlterarStatusUsuario,
+  esquemaCriarConfiguracaoJogo,
+  esquemaFiltroConfiguracoesJogos,
+  esquemaFiltroLedgerAdmin,
+  esquemaFiltroRodadasAdmin,
+  esquemaFiltroUsuariosAdmin,
+} from '../controladores/auditoriaControlador';
+import {
+  esquemaFiltroSaques,
+  esquemaParametroIdUuid,
+} from '../controladores/carteiraControlador';
+import {
+  criarDepositoControlador,
+  esquemaFiltroDepositos,
+} from '../controladores/depositoControlador';
+import { exigirPapel } from '../intermediarios/autenticacao';
+import { validarRequisicao } from '../intermediarios/validarRequisicao';
+import { AuditoriaServico } from '../servicos/auditoriaServico';
+import { AutenticacaoServico } from '../servicos/autenticacaoServico';
+import { CarteiraServico } from '../servicos/carteiraServico';
+import { DepositoServico } from '../servicos/depositoServico';
+
+/**
+ * Define as rotas administrativas protegidas em /api/administracao.
+ */
+export function criarAdministracaoRotas(
+  carteiraServico: CarteiraServico,
+  auditoriaServico: AuditoriaServico,
+  depositoServico: DepositoServico,
+  autenticacaoObrigatoria: RequestHandler,
+  autenticacaoServico?: AutenticacaoServico,
+): Router {
+  const roteador = Router();
+  const controladorSaques = criarAdministracaoControlador(carteiraServico);
+  const controladorAuditoria = criarAuditoriaControlador(auditoriaServico);
+  const controladorDeposito = criarDepositoControlador(depositoServico);
+
+  roteador.use(autenticacaoObrigatoria, exigirPapel('ADMINISTRADOR'));
+
+  roteador.get(
+    '/saques',
+    validarRequisicao({ consulta: esquemaFiltroSaques }),
+    controladorSaques.listarSaques,
+  );
+
+  roteador.patch(
+    '/saques/:id/em-analise',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorSaques.marcarEmAnalise,
+  );
+
+  roteador.post(
+    '/saques/:id/aprovar',
+    validarRequisicao({
+      parametros: esquemaParametroIdUuid,
+      corpo: esquemaAprovarSaque,
+    }),
+    controladorSaques.aprovarSaque,
+  );
+
+  roteador.post(
+    '/saques/:id/rejeitar',
+    validarRequisicao({
+      parametros: esquemaParametroIdUuid,
+      corpo: esquemaRejeitarSaque,
+    }),
+    controladorSaques.rejeitarSaque,
+  );
+
+  roteador.post(
+    '/creditos-manuais',
+    validarRequisicao({ corpo: esquemaCreditoManual }),
+    controladorSaques.creditarManualmente,
+  );
+
+  roteador.get('/auditoria/resumo', controladorAuditoria.obterResumo);
+
+  roteador.get(
+    '/ledger',
+    validarRequisicao({ consulta: esquemaFiltroLedgerAdmin }),
+    controladorAuditoria.listarLedger,
+  );
+
+  roteador.get(
+    '/usuarios',
+    validarRequisicao({ consulta: esquemaFiltroUsuariosAdmin }),
+    controladorAuditoria.listarUsuarios,
+  );
+
+  roteador.get(
+    '/usuarios/:id',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorAuditoria.obterUsuarioDetalhe,
+  );
+
+  roteador.patch(
+    '/usuarios/:id/status',
+    validarRequisicao({
+      parametros: esquemaParametroIdUuid,
+      corpo: esquemaAlterarStatusUsuario,
+    }),
+    controladorAuditoria.alterarStatusUsuario,
+  );
+
+  roteador.get(
+    '/usuarios/:id/sessoes',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    async (requisicao, resposta) => {
+      const ativas = autenticacaoServico
+        ? await autenticacaoServico.contarSessoesAtivas(String(requisicao.params.id))
+        : 0;
+      resposta.status(200).json({ sessoesAtivas: ativas });
+    },
+  );
+
+  roteador.post(
+    '/usuarios/:id/sessoes/encerrar',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    async (requisicao, resposta) => {
+      const encerradas = autenticacaoServico
+        ? await autenticacaoServico.encerrarSessoesUsuario(String(requisicao.params.id))
+        : 0;
+      resposta.status(200).json({ sessoesEncerradas: encerradas });
+    },
+  );
+
+  roteador.get(
+    '/rodadas',
+    validarRequisicao({ consulta: esquemaFiltroRodadasAdmin }),
+    controladorAuditoria.listarRodadas,
+  );
+
+  roteador.get(
+    '/configuracoes-jogos',
+    validarRequisicao({ consulta: esquemaFiltroConfiguracoesJogos }),
+    controladorAuditoria.listarConfiguracoesJogos,
+  );
+
+  roteador.post(
+    '/configuracoes-jogos',
+    validarRequisicao({ corpo: esquemaCriarConfiguracaoJogo }),
+    controladorAuditoria.criarConfiguracaoJogo,
+  );
+
+  roteador.post(
+    '/configuracoes-jogos/:id/ativar',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorAuditoria.ativarConfiguracaoJogo,
+  );
+
+  roteador.get(
+    '/depositos',
+    validarRequisicao({ consulta: esquemaFiltroDepositos }),
+    controladorDeposito.listarDepositosAdmin,
+  );
+
+  return roteador;
+}

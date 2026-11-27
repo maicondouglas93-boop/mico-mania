@@ -1,0 +1,292 @@
+// Schema do banco de dados PostgreSQL (NeonDB) utilizando Prisma v6.
+// Estruturado para operação em BRL com carteira (saldo disponível e bloqueado),
+// ledger contábil imutável, preparação para KYC/Asaas e configurações matemáticas versionadas.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+/// Papéis de acesso permitidos na plataforma.
+enum PapelUsuario {
+  JOGADOR
+  ADMINISTRADOR
+
+  @@map("papeis_usuario")
+}
+
+/// Natureza contábil dos lançamentos no ledger imutável.
+enum TipoLancamentoLedger {
+  DEPOSITO_PIX
+  SAQUE_BLOQUEIO
+  SAQUE_CONCLUIDO
+  SAQUE_ESTORNADO
+  APOSTA_DEBITADA
+  PREMIO_CREDITADO
+  ESTORNO_RODADA
+  BONUS_CREDITO
+  AJUSTE_ADMINISTRATIVO
+
+  @@map("tipos_lancamento_ledger")
+}
+
+/// Modalidades de jogos disponíveis na plataforma.
+enum TipoJogo {
+  ROLETA_EUROPEIA
+  DADO_JUSTO
+  CACA_NIQUEL
+  TIGRE_DA_SORTE
+  CAMPO_MINADO
+
+  @@map("tipos_jogo")
+}
+
+/// Ciclo de vida de uma partida progressiva do Campo Minado (Mines 5x5).
+enum StatusPartidaCampoMinado {
+  EM_ANDAMENTO
+  CASHOUT
+  VITORIA_COMPLETA
+  DERROTA_MINA
+
+  @@map("status_partida_campo_minado")
+}
+
+/// Tipos de chave Pix aceitos nas solicitações de saque manual.
+enum TipoChavePix {
+  CPF
+  CNPJ
+  EMAIL
+  TELEFONE
+  ALEATORIA
+
+  @@map("tipos_chave_pix")
+}
+
+/// Ciclo de vida de uma solicitação de saque manual avaliada pela administração.
+enum StatusSolicitacaoSaque {
+  PENDENTE
+  EM_ANALISE
+  PAGO
+  REJEITADO
+  CANCELADO
+
+  @@map("status_solicitacao_saque")
+}
+
+/// Ciclo de vida de um depósito Pix gerado via gateway Asaas.
+enum StatusDepositoPix {
+  PENDENTE
+  CONFIRMADO
+  VENCIDO
+  CANCELADO
+  ESTORNADO
+
+  @@map("status_deposito_pix")
+}
+
+/// Usuário da plataforma (jogador ou administrador).
+model Usuario {
+  id               String       @id @default(uuid())
+  nomeCompleto     String       @map("nome_completo")
+  email            String       @unique
+  cpf              String?      @unique
+  dataNascimento   DateTime?    @map("data_nascimento")
+  senhaHash        String       @map("senha_hash")
+  papel            PapelUsuario @default(JOGADOR)
+  ativo            Boolean      @default(true)
+  asaasClienteId   String?      @unique @map("asaas_cliente_id")
+  // Saldo livre para apostas e solicitação de saques (em BRL), atualizado atomicamente com o ledger.
+  saldoDisponivel  Decimal      @default(0.00) @map("saldo_disponivel") @db.Decimal(18, 2)
+  // Saldo reservado para saques em processamento/aprovação (em BRL).
+  saldoBloqueado   Decimal      @default(0.00) @map("saldo_bloqueado") @db.Decimal(18, 2)
+  criadoEm         DateTime     @default(now()) @map("criado_em")
+  atualizadoEm     DateTime     @updatedAt @map("atualizado_em")
+
+  lancamentosLedger    LancamentoLedger[]
+  configuracoesCriadas ConfiguracaoMatematicaJogo[]
+  saquesSolicitados    SolicitacaoSaque[] @relation("SaquesSolicitados")
+  saquesAvaliados      SolicitacaoSaque[] @relation("SaquesAvaliados")
+  rodadasJogo          RodadaJogo[]
+  partidasCampoMinado  PartidaCampoMinado[]
+  depositosPix         DepositoPix[]
+
+  sessoes SessaoAutenticacao[]
+
+  @@map("usuarios")
+}
+
+/// Sessões de login persistentes (refresh token rotativo, armazenado apenas como hash SHA-256).
+model SessaoAutenticacao {
+  id               String    @id @default(uuid())
+  usuarioId        String    @map("usuario_id")
+  tokenHash        String    @unique @map("token_hash")
+  criadaEm         DateTime  @default(now()) @map("criada_em")
+  expiraEm         DateTime  @map("expira_em")
+  revogadaEm       DateTime? @map("revogada_em")
+  substituidaPorId String?   @map("substituida_por_id")
+  ip               String?   @db.VarChar(64)
+  agenteUsuario    String?   @map("agente_usuario") @db.VarChar(255)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, revogadaEm])
+  @@map("sessoes_autenticacao")
+}
+
+/// Ledger contábil imutável (append-only) para rastreabilidade completa de movimentações em BRL.
+/// Registros nunca devem ser editados ou removidos após a criação.
+model LancamentoLedger {
+  id                String               @id @default(uuid())
+  usuarioId         String               @map("usuario_id")
+  tipo              TipoLancamentoLedger
+  // Valor da movimentação (positivo para crédito, negativo para débito no saldo disponível).
+  valor             Decimal              @db.Decimal(18, 2)
+  saldoAnterior     Decimal              @map("saldo_anterior") @db.Decimal(18, 2)
+  saldoPosterior    Decimal              @map("saldo_posterior") @db.Decimal(18, 2)
+  referenciaId      String?              @map("referencia_id")
+  chaveIdempotencia String               @unique @map("chave_idempotencia")
+  descricao         String
+  metadados         Json?
+  criadoEm          DateTime             @default(now()) @map("criado_em")
+
+  usuario           Usuario              @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, criadoEm])
+  @@index([referenciaId])
+  @@map("lancamentos_ledger")
+}
+
+/// Configurações matemáticas versionadas por jogo, garantindo transparência de RTP e margem da casa.
+/// Alterações futuras geram nova versão incremental sem sobrescrever o histórico auditado.
+model ConfiguracaoMatematicaJogo {
+  id                   String    @id @default(uuid())
+  tipoJogo             TipoJogo  @map("tipo_jogo")
+  versao               Int
+  nomeExibicao         String    @map("nome_exibicao")
+  descricaoRegras      String    @map("descricao_regras")
+  rtpTeoricoPercentual Decimal   @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  margemCasaPercentual Decimal   @map("margem_casa_percentual") @db.Decimal(7, 4)
+  apostaMinima         Decimal   @map("aposta_minima") @db.Decimal(18, 2)
+  apostaMaxima         Decimal   @map("aposta_maxima") @db.Decimal(18, 2)
+  parametrosJson       Json      @map("parametros_json")
+  ativa                Boolean   @default(true)
+  criadoPorId          String?   @map("criado_por_id")
+  criadoEm             DateTime  @default(now()) @map("criado_em")
+
+  criadoPor            Usuario?     @relation(fields: [criadoPorId], references: [id], onDelete: SetNull)
+  rodadas              RodadaJogo[]
+
+  @@unique([tipoJogo, versao])
+  @@index([tipoJogo, ativa])
+  @@map("configuracoes_matematicas_jogos")
+}
+
+/// Solicitação de saque manual via Pix criada pelo jogador e avaliada/paga pela administração.
+model SolicitacaoSaque {
+  id               String                 @id @default(uuid())
+  usuarioId        String                 @map("usuario_id")
+  valor            Decimal                @db.Decimal(18, 2)
+  tipoChavePix     TipoChavePix           @map("tipo_chave_pix")
+  chavePix         String                 @map("chave_pix")
+  nomeTitular      String                 @map("nome_titular")
+  cpfTitular       String?                @map("cpf_titular")
+  status           StatusSolicitacaoSaque @default(PENDENTE)
+  avaliadoPorId    String?                @map("avaliado_por_id")
+  avaliadoEm       DateTime?              @map("avaliado_em")
+  pagoEm           DateTime?              @map("pago_em")
+  identificadorPix String?                @map("identificador_pix")
+  comprovanteUrl   String?                @map("comprovante_url")
+  observacaoAdmin  String?                @map("observacao_admin")
+  motivoRejeicao   String?                @map("motivo_rejeicao")
+  criadoEm         DateTime               @default(now()) @map("criado_em")
+  atualizadoEm     DateTime               @updatedAt @map("atualizado_em")
+
+  usuario     Usuario  @relation("SaquesSolicitados", fields: [usuarioId], references: [id], onDelete: Restrict)
+  avaliadoPor Usuario? @relation("SaquesAvaliados", fields: [avaliadoPorId], references: [id], onDelete: SetNull)
+
+  @@index([usuarioId, criadoEm])
+  @@index([status, criadoEm])
+  @@map("solicitacoes_saque")
+}
+
+/// Registro auditável e imutável de cada rodada jogada no servidor.
+model RodadaJogo {
+  id                       String                      @id @default(uuid())
+  usuarioId                String                      @map("usuario_id")
+  tipoJogo                 TipoJogo                    @map("tipo_jogo")
+  configuracaoMatematicaId String?                     @map("configuracao_matematica_id")
+  valorApostado            Decimal                     @map("valor_apostado") @db.Decimal(18, 2)
+  multiplicadorAplicado    Decimal                     @map("multiplicador_aplicado") @db.Decimal(10, 4)
+  valorPremio              Decimal                     @map("valor_premio") @db.Decimal(18, 2)
+  lucroLiquido             Decimal                     @map("lucro_liquido") @db.Decimal(18, 2)
+  rtpTeoricoPercentual     Decimal                     @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  margemCasaPercentual     Decimal                     @map("margem_casa_percentual") @db.Decimal(7, 4)
+  entradaApostaJson        Json                        @map("entrada_aposta_json")
+  resultadoSorteioJson     Json                        @map("resultado_sorteio_json")
+  chaveIdempotencia        String                      @unique @map("chave_idempotencia")
+  criadoEm                 DateTime                    @default(now()) @map("criado_em")
+
+  usuario                Usuario                     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  configuracaoMatematica ConfiguracaoMatematicaJogo? @relation(fields: [configuracaoMatematicaId], references: [id], onDelete: SetNull)
+
+  @@index([usuarioId, criadoEm])
+  @@index([tipoJogo, criadoEm])
+  @@map("rodadas_jogos")
+}
+
+/// Registro de depósitos Pix gerados e confirmados via Asaas.
+model DepositoPix {
+  id                String            @id @default(uuid())
+  usuarioId         String            @map("usuario_id")
+  asaasCobrancaId   String            @unique @map("asaas_cobranca_id")
+  asaasClienteId    String            @map("asaas_cliente_id")
+  valor             Decimal           @db.Decimal(18, 2)
+  status            StatusDepositoPix @default(PENDENTE)
+  pixCopiaECola     String?           @map("pix_copia_e_cola")
+  qrCodeBase64      String?           @map("qr_code_base64")
+  expiraEm          DateTime?         @map("expira_em")
+  confirmadoEm      DateTime?         @map("confirmado_em")
+  chaveIdempotencia String            @unique @map("chave_idempotencia")
+  metadadosWebhook  Json?             @map("metadados_webhook")
+  criadoEm          DateTime          @default(now()) @map("criado_em")
+  atualizadoEm      DateTime          @updatedAt @map("atualizado_em")
+
+  usuario           Usuario           @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, criadoEm])
+  @@index([status, criadoEm])
+  @@map("depositos_pix")
+}
+
+/// Partida persistida do Campo Minado 5x5 com compromisso SHA-256 pré-rodada.
+model PartidaCampoMinado {
+  id                   String                   @id @default(uuid())
+  usuarioId            String                   @map("usuario_id")
+  status               StatusPartidaCampoMinado @default(EM_ANDAMENTO)
+  valorApostado        Decimal                  @map("valor_apostado") @db.Decimal(18, 2)
+  quantidadeMinas      Int                      @map("quantidade_minas")
+  posicoesMinasJson    Json                     @map("posicoes_minas_json")
+  celulasReveladasJson Json                     @map("celulas_reveladas_json")
+  celulaMinaAtingida   Int?                     @map("celula_mina_atingida")
+  sementeVerificacao   String                   @map("semente_verificacao")
+  hashTabuleiro        String                   @map("hash_tabuleiro")
+  rtpTeoricoPercentual Decimal                  @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  margemCasaPercentual Decimal                  @map("margem_casa_percentual") @db.Decimal(7, 4)
+  multiplicadorAtual   Decimal                  @default(1.0000) @map("multiplicador_atual") @db.Decimal(10, 4)
+  valorPremio          Decimal                  @default(0.00) @map("valor_premio") @db.Decimal(18, 2)
+  chaveIdempotencia    String                   @unique @map("chave_idempotencia")
+  rodadaJogoId         String?                  @unique @map("rodada_jogo_id")
+  criadoEm             DateTime                 @default(now()) @map("criado_em")
+  encerradaEm          DateTime?                @map("encerrada_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, status])
+  @@index([usuarioId, criadoEm])
+  @@map("partidas_campo_minado")
+}
