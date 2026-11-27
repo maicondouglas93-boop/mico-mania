@@ -264,22 +264,43 @@ export default function PaginaRoletaEuropeia() {
   }
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-3 sm:space-y-8">
       <CelebracaoPremio
         ativo={mostrarCelebracao}
         epico={(ultimaRodada?.multiplicadorAplicado ?? 0) >= 10}
       />
 
-      <div className="space-y-3">
+      <div className="space-y-2 sm:space-y-3">
+        <div className="flex items-center justify-between gap-2 sm:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href="/"
+              aria-label="Voltar ao Salão"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c2520] bg-[#14110e] text-[#c9beb0] transition hover:border-amber-400/50 hover:text-amber-300"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <h1 className="truncate font-[family-name:var(--font-display)] text-base font-extrabold text-[#f6f1e9]">
+              {regras?.nomeExibicao || 'Roleta Europeia'}
+            </h1>
+          </div>
+          <Badge variante="positivo" className="shrink-0 font-mono">
+            RTP{' '}
+            {regras
+              ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
+              : '97,30%'}
+          </Badge>
+        </div>
+
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
+          className="hidden items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:inline-flex"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Voltar ao Salão
         </Link>
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
           <div className="flex min-w-0 items-center gap-3.5">
             <Image
               src="/imagens/jogo-roleta-europeia.jpg"
@@ -311,19 +332,48 @@ export default function PaginaRoletaEuropeia() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-3 sm:gap-6 lg:grid-cols-12">
         {/* Mesa em Feltro Verde */}
         <Cartao
           variante="feltro"
-          preenchimento="md"
-          className="rounded-3xl lg:col-span-7"
+          preenchimento="nenhum"
+          className="order-2 rounded-3xl p-3.5 sm:p-6 lg:order-1 lg:col-span-7"
         >
-          <form onSubmit={lidarComAposta} className="space-y-5">
-            <div>
+          <form onSubmit={lidarComAposta} className="flex flex-col gap-3 sm:gap-5">
+            <div className="order-1 space-y-2 lg:order-last">
+              {erro && <Alerta variante="erro">{erro}</Alerta>}
+
+              {usuario ? (
+                <Botao
+                  type="submit"
+                  variante="jogo"
+                  tamanho="lg"
+                  larguraTotal
+                  carregando={girando}
+                >
+                  {girando
+                    ? 'Girando roleta...'
+                    : `Girar Roleta (${formatarBrl(Number(valorApostado || 0))})`}
+                </Botao>
+              ) : (
+                <Link
+                  href="/entrar"
+                  className={classesBotao({
+                    variante: 'primario',
+                    tamanho: 'lg',
+                    larguraTotal: true,
+                  })}
+                >
+                  Entrar na conta para apostar
+                </Link>
+              )}
+            </div>
+
+            <div className="order-2 lg:order-1">
               <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-amber-200/90">
                 Modalidade de Aposta
               </span>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 sm:gap-2">
                 {MODALIDADES_APOSTA.map(({ codigo, rotulo, multPadrao, pontoCor }) => {
                   const multDinamico =
                     regras?.tiposAposta.find((t) => t.tipo === codigo)
@@ -364,7 +414,7 @@ export default function PaginaRoletaEuropeia() {
             </div>
 
             {tipoAposta === 'DUZIA' && (
-              <div>
+              <div className="order-3 lg:order-2">
                 <span className="mb-2 block text-xs font-semibold text-amber-100">
                   Selecione a Dúzia
                 </span>
@@ -394,7 +444,7 @@ export default function PaginaRoletaEuropeia() {
             )}
 
             {tipoAposta === 'COLUNA' && (
-              <div>
+              <div className="order-3 lg:order-2">
                 <span className="mb-2 block text-xs font-semibold text-amber-100">
                   Selecione a Coluna
                 </span>
@@ -424,7 +474,7 @@ export default function PaginaRoletaEuropeia() {
             )}
 
             {tipoAposta === 'PLENO' && (
-              <div>
+              <div className="order-3 lg:order-2">
                 <span className="mb-2 block text-xs font-semibold text-amber-100">
                   Escolha o Número Exato (0 a 36):{' '}
                   <strong className="font-mono text-amber-300">
@@ -462,58 +512,34 @@ export default function PaginaRoletaEuropeia() {
               </div>
             )}
 
-            <ControlesAposta
-              idInput="valorRoleta"
-              rotulo="Fichas e Valor da Aposta"
-              valor={valorApostado}
-              aoMudarValor={setValorApostado}
-              minimo={regras?.limitesAposta.minima ?? 1}
-              maximo={regras?.limitesAposta.maxima ?? 1000}
-              saldoDisponivel={usuario?.saldoDisponivel ?? null}
-              atalhosBase={ATALHOS_ROLETA}
-              desabilitado={girando}
-            />
-
-            {erro && <Alerta variante="erro">{erro}</Alerta>}
-
-            {usuario ? (
-              <Botao
-                type="submit"
-                variante="jogo"
-                tamanho="lg"
-                larguraTotal
-                carregando={girando}
-              >
-                {girando
-                  ? 'Girando roleta...'
-                  : `Girar Roleta (${formatarBrl(Number(valorApostado || 0))})`}
-              </Botao>
-            ) : (
-              <Link
-                href="/entrar"
-                className={classesBotao({
-                  variante: 'primario',
-                  tamanho: 'lg',
-                  larguraTotal: true,
-                })}
-              >
-                Entrar na conta para apostar
-              </Link>
-            )}
+            <div className="order-4 lg:order-3">
+              <ControlesAposta
+                idInput="valorRoleta"
+                rotulo="Fichas e Valor da Aposta"
+                valor={valorApostado}
+                aoMudarValor={setValorApostado}
+                minimo={regras?.limitesAposta.minima ?? 1}
+                maximo={regras?.limitesAposta.maxima ?? 1000}
+                saldoDisponivel={usuario?.saldoDisponivel ?? null}
+                atalhosBase={ATALHOS_ROLETA}
+                desabilitado={girando}
+              />
+            </div>
           </form>
         </Cartao>
 
         {/* Cilindro SVG da Roleta Europeia + Resultado */}
         <Cartao
           variante="padrao"
-          className="flex flex-col justify-between rounded-3xl border-amber-500/25 lg:col-span-5"
+          preenchimento="nenhum"
+          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-6 lg:order-2 lg:col-span-5"
         >
           <div>
             <h2 className="text-center text-xs font-bold uppercase tracking-[0.2em] text-amber-300/85">
               Cilindro Europeu
             </h2>
 
-            <div className="mt-4">
+            <div className="mx-auto mt-2 max-w-[235px] sm:mt-4 sm:max-w-none">
               <RodaRoletaEuropeia
                 rotacaoGraus={rotacaoRoda}
                 girando={girando}
@@ -523,7 +549,7 @@ export default function PaginaRoletaEuropeia() {
               />
             </div>
 
-            <div aria-live="polite" className="mt-5">
+            <div aria-live="polite" className="mt-2.5 sm:mt-5">
               <AnimatePresence mode="wait">
                 {ultimaRodada && !girando ? (
                   <motion.div

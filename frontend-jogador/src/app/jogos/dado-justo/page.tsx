@@ -213,22 +213,43 @@ export default function PaginaDadoJusto() {
   const retornoEstimado = (Number(valorApostado) || 0) * multiplicadorEstimado;
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-3 sm:space-y-8">
       <CelebracaoPremio
         ativo={mostrarCelebracao}
         epico={(ultimaRodada?.multiplicadorAplicado ?? 0) >= 5}
       />
 
-      <div className="space-y-3">
+      <div className="space-y-2 sm:space-y-3">
+        <div className="flex items-center justify-between gap-2 sm:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href="/"
+              aria-label="Voltar ao Salão"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c2520] bg-[#14110e] text-[#c9beb0] transition hover:border-amber-400/50 hover:text-amber-300"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <h1 className="truncate font-[family-name:var(--font-display)] text-base font-extrabold text-[#f6f1e9]">
+              {regras?.nomeExibicao || 'Dado Justo'}
+            </h1>
+          </div>
+          <Badge variante="positivo" className="shrink-0 font-mono">
+            RTP{' '}
+            {regras
+              ? formatarPercentual(regras.rtpTeoricoAlvoPercentual, 2)
+              : '98,00%'}
+          </Badge>
+        </div>
+
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
+          className="hidden items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:inline-flex"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Voltar ao Salão
         </Link>
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
           <div className="flex min-w-0 items-center gap-3.5">
             <Image
               src="/imagens/jogo-dado-justo.jpg"
@@ -260,11 +281,45 @@ export default function PaginaDadoJusto() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Cartao variante="padrao" className="rounded-3xl border-amber-500/25 lg:col-span-7">
-          <form onSubmit={lidarComAposta} className="space-y-6">
+      <div className="grid gap-3 sm:gap-6 lg:grid-cols-12">
+        <Cartao
+          variante="padrao"
+          preenchimento="nenhum"
+          className="order-2 rounded-3xl border-amber-500/25 p-3.5 sm:p-6 lg:order-1 lg:col-span-7"
+        >
+          <form onSubmit={lidarComAposta} className="flex flex-col gap-3 sm:gap-5">
+            {/* Botão principal no topo dos controles no mobile */}
+            <div className="order-1 space-y-2 lg:order-5">
+              {erro && <Alerta variante="erro">{erro}</Alerta>}
+
+              {usuario ? (
+                <Botao
+                  type="submit"
+                  variante="jogo"
+                  tamanho="lg"
+                  larguraTotal
+                  carregando={apostando}
+                >
+                  {apostando
+                    ? 'Lançando dado...'
+                    : `Lançar Dado (Retorno: ${formatarBrl(retornoEstimado)})`}
+                </Botao>
+              ) : (
+                <Link
+                  href="/entrar"
+                  className={classesBotao({
+                    variante: 'primario',
+                    tamanho: 'lg',
+                    larguraTotal: true,
+                  })}
+                >
+                  Entrar na conta para apostar
+                </Link>
+              )}
+            </div>
+
             {/* Direção */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="order-2 grid grid-cols-2 gap-2.5 lg:order-1 sm:gap-3">
               <button
                 type="button"
                 disabled={apostando}
@@ -274,7 +329,7 @@ export default function PaginaDadoJusto() {
                   setDirecao('ABAIXO');
                 }}
                 className={cn(
-                  'rounded-xl border py-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75',
+                  'rounded-xl border py-2.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:py-3 sm:text-sm',
                   direcao === 'ABAIXO'
                     ? 'border-amber-300 bg-amber-400 text-stone-950'
                     : 'border-[#2c2520] bg-[#0d0b09] text-[#c9beb0] hover:border-[#423830] hover:text-white',
@@ -291,7 +346,7 @@ export default function PaginaDadoJusto() {
                   setDirecao('ACIMA');
                 }}
                 className={cn(
-                  'rounded-xl border py-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75',
+                  'rounded-xl border py-2.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:py-3 sm:text-sm',
                   direcao === 'ACIMA'
                     ? 'border-amber-300 bg-amber-400 text-stone-950'
                     : 'border-[#2c2520] bg-[#0d0b09] text-[#c9beb0] hover:border-[#423830] hover:text-white',
@@ -302,12 +357,12 @@ export default function PaginaDadoJusto() {
             </div>
 
             {/* 3 KPIs do Trilho */}
-            <div className="grid grid-cols-3 gap-2.5 rounded-2xl border border-[#26201b] bg-[#0d0b09] p-3 text-center">
+            <div className="order-3 grid grid-cols-3 gap-2 rounded-2xl border border-[#26201b] bg-[#0d0b09] p-2.5 text-center lg:order-2 sm:gap-2.5 sm:p-3">
               <div>
                 <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
                   Alvo
                 </span>
-                <span className="tabular-nums font-mono text-base font-bold text-[#f6f1e9]">
+                <span className="tabular-nums font-mono text-sm font-bold text-[#f6f1e9] sm:text-base">
                   {alvo}
                 </span>
               </div>
@@ -315,7 +370,7 @@ export default function PaginaDadoJusto() {
                 <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
                   Chance
                 </span>
-                <span className="tabular-nums font-mono text-base font-bold text-emerald-400">
+                <span className="tabular-nums font-mono text-sm font-bold text-emerald-400 sm:text-base">
                   {formatarPercentual(probabilidadePercentual, 0)}
                 </span>
               </div>
@@ -323,14 +378,14 @@ export default function PaginaDadoJusto() {
                 <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
                   Multiplicador
                 </span>
-                <span className="tabular-nums font-mono text-base font-bold text-amber-300">
+                <span className="tabular-nums font-mono text-sm font-bold text-amber-300 sm:text-base">
                   {formatarMultiplicador(multiplicadorEstimado)}
                 </span>
               </div>
             </div>
 
             {/* Trilho de Precisão com Marcador do Resultado */}
-            <div className="space-y-3">
+            <div className="order-4 space-y-2 lg:order-3 sm:space-y-3">
               <div className="relative pt-5 pb-1">
                 {numeroDisplay !== null && (
                   <div
@@ -394,58 +449,34 @@ export default function PaginaDadoJusto() {
               </div>
             </div>
 
-            <ControlesAposta
-              idInput="valorDado"
-              rotulo="Valor da Aposta"
-              valor={valorApostado}
-              aoMudarValor={setValorApostado}
-              minimo={apostaMinima}
-              maximo={apostaMaxima}
-              saldoDisponivel={usuario?.saldoDisponivel ?? null}
-              atalhosBase={ATALHOS_VALOR}
-              desabilitado={apostando}
-            />
-
-            {erro && <Alerta variante="erro">{erro}</Alerta>}
-
-            {usuario ? (
-              <Botao
-                type="submit"
-                variante="jogo"
-                tamanho="lg"
-                larguraTotal
-                carregando={apostando}
-              >
-                {apostando
-                  ? 'Lançando dado...'
-                  : `Lançar Dado (Retorno: ${formatarBrl(retornoEstimado)})`}
-              </Botao>
-            ) : (
-              <Link
-                href="/entrar"
-                className={classesBotao({
-                  variante: 'primario',
-                  tamanho: 'lg',
-                  larguraTotal: true,
-                })}
-              >
-                Entrar na conta para apostar
-              </Link>
-            )}
+            <div className="order-5 lg:order-4">
+              <ControlesAposta
+                idInput="valorDado"
+                rotulo="Valor da Aposta"
+                valor={valorApostado}
+                aoMudarValor={setValorApostado}
+                minimo={apostaMinima}
+                maximo={apostaMaxima}
+                saldoDisponivel={usuario?.saldoDisponivel ?? null}
+                atalhosBase={ATALHOS_VALOR}
+                desabilitado={apostando}
+              />
+            </div>
           </form>
         </Cartao>
 
-        {/* Odômetro e Resultado */}
+        {/* Odômetro e Resultado (primeiro no mobile) */}
         <Cartao
           variante="padrao"
-          className="flex flex-col justify-between rounded-3xl border-amber-500/25 lg:col-span-5"
+          preenchimento="nenhum"
+          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-6 lg:order-2 lg:col-span-5"
         >
           <div>
             <h2 className="text-center text-xs font-bold uppercase tracking-[0.2em] text-amber-300/85">
               Número Sorteado
             </h2>
 
-            <div aria-live="polite" className="mt-6">
+            <div aria-live="polite" className="mt-3 sm:mt-6">
               {numeroDisplay !== null ? (
                 <div className="space-y-5 text-center">
                   <div

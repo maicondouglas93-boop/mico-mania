@@ -5,6 +5,7 @@ import { RepositorioAuditoria } from '../modelos/auditoriaModelo';
 import { RepositorioCacaNiquel } from '../modelos/cacaNiquelModelo';
 import { RepositorioCampoMinado } from '../modelos/campoMinadoModelo';
 import { RepositorioCarteira } from '../modelos/carteiraModelo';
+import { RepositorioCrashFoguete } from '../modelos/crashFogueteModelo';
 import { RepositorioDadoJusto } from '../modelos/dadoJustoModelo';
 import { RepositorioDeposito } from '../modelos/depositoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
@@ -18,6 +19,7 @@ import { criarAutenticacaoServico } from '../servicos/autenticacaoServico';
 import { criarCacaNiquelServico } from '../servicos/cacaNiquelServico';
 import { criarCampoMinadoServico } from '../servicos/campoMinadoServico';
 import { criarCarteiraServico } from '../servicos/carteiraServico';
+import { criarCrashFogueteServico } from '../servicos/crashFogueteServico';
 import { criarDadoJustoServico } from '../servicos/dadoJustoServico';
 import { criarDepositoServico } from '../servicos/depositoServico';
 import { criarRoletaEuropeiaServico } from '../servicos/roletaEuropeiaServico';
@@ -30,6 +32,7 @@ import { criarAutenticacaoRotas } from './autenticacaoRotas';
 import { criarCacaNiquelRotas } from './cacaNiquelRotas';
 import { criarCampoMinadoRotas } from './campoMinadoRotas';
 import { criarCarteiraRotas } from './carteiraRotas';
+import { criarCrashFogueteRotas } from './crashFogueteRotas';
 import { criarDadoJustoRotas } from './dadoJustoRotas';
 import { criarRoletaEuropeiaRotas } from './roletaEuropeiaRotas';
 import { criarSaudeRotas } from './saudeRotas';
@@ -45,6 +48,7 @@ export interface RepositoriosApi {
   cacaNiquel: RepositorioCacaNiquel;
   tigreDaSorte: RepositorioTigreDaSorte;
   campoMinado: RepositorioCampoMinado;
+  crashFoguete: RepositorioCrashFoguete;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
   /** Opcional: na ausência, usa armazenamento em memória (demonstração/testes). */
@@ -80,6 +84,7 @@ export interface DependenciasRotasApi {
   ];
   sortearGradeTigre?: () => GradeTigre;
   sortearMinasCampoMinado?: (quantidadeMinas: number) => number[];
+  sortearPontoCrash?: (rtpPercentual: number) => number;
 }
 
 /**
@@ -189,6 +194,11 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     repositorioAuditoria: dependencias.repositorios.auditoria,
     sortearMinas: dependencias.sortearMinasCampoMinado,
   });
+  const crashServico = criarCrashFogueteServico({
+    repositorioCrashFoguete: dependencias.repositorios.crashFoguete,
+    repositorioAuditoria: dependencias.repositorios.auditoria,
+    sortearPontoCrash: dependencias.sortearPontoCrash,
+  });
 
   roteador.use(limitadorGlobal);
 
@@ -250,6 +260,11 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     '/jogos/campo-minado',
     limitadorJogos,
     criarCampoMinadoRotas(campoMinadoServico, autenticacaoObrigatoria),
+  );
+  roteador.use(
+    '/jogos/crash',
+    limitadorJogos,
+    criarCrashFogueteRotas(crashServico, autenticacaoObrigatoria),
   );
 
   return roteador;

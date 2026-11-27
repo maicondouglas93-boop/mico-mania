@@ -114,3 +114,13 @@ export function tocarExplosaoMina(): void {
   emitirNota(135, 0.24, 'sawtooth', 0.075, 0, 48);
   emitirNota(92, 0.28, 'triangle', 0.06, 0.03, 38);
 }
+
+export function tocarLancamentoFoguete(): void {
+  emitirNota(240, 0.18, 'triangle', 0.07, 0, 620);
+  emitirNota(380, 0.2, 'sine', 0.055, 0.06, 860);
+}
+
+export function tocarExplosaoCrash(): void {
+  emitirNota(150, 0.26, 'sawtooth', 0.08, 0, 44);
+  emitirNota(88, 0.3, 'triangle', 0.065, 0.04, 34);
+}

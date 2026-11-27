@@ -402,7 +402,7 @@ export default function PaginaCampoMinado() {
   );
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-3 sm:space-y-8">
       <CelebracaoPremio
         ativo={mostrarCelebracao}
         epico={
@@ -412,16 +412,46 @@ export default function PaginaCampoMinado() {
       />
 
       {/* Cabeçalho da Mesa */}
-      <div className="space-y-3">
+      <div className="space-y-2 sm:space-y-3">
+        <div className="flex items-center justify-between gap-2 sm:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href="/"
+              aria-label="Voltar ao Salão"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c2520] bg-[#14110e] text-[#c9beb0] transition hover:border-amber-400/50 hover:text-amber-300"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <div className="min-w-0">
+              <h1 className="truncate font-[family-name:var(--font-display)] text-base font-extrabold text-[#f6f1e9]">
+                {regras?.nomeExibicao || 'Campo Minado 5×5'}
+              </h1>
+              <p className="text-[11px] text-[#9e9386]">
+                RTP {formatarPercentual(rtpAtivo, 2)} • 1–24 minas
+              </p>
+            </div>
+          </div>
+
+          <Botao
+            variante="secundario"
+            tamanho="sm"
+            onClick={() => setModalRegrasAberto(true)}
+            className="h-8 shrink-0 px-2.5 text-xs"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+            Regras
+          </Botao>
+        </div>
+
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
+          className="hidden items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:inline-flex"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Voltar ao Salão
         </Link>
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
           <div className="flex min-w-0 items-center gap-3.5">
             <Image
               src="/imagens/jogo-campo-minado.jpg"
@@ -460,16 +490,152 @@ export default function PaginaCampoMinado() {
         </div>
       </div>
 
-      {/* Área Principal: Controles + Tabuleiro 5x5 */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Painel Esquerdo: Aposta / Minas / Cashout */}
+      {/* Área Principal: Tabuleiro primeiro no mobile, Controles à esquerda no desktop */}
+      <div className="grid gap-3 sm:gap-6 lg:grid-cols-12">
+        {/* Painel de Controles: Aposta / Minas / Cashout */}
         <Cartao
           variante="padrao"
-          className="flex flex-col justify-between rounded-3xl border-amber-500/25 lg:col-span-5"
+          preenchimento="nenhum"
+          className="order-2 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3.5 sm:p-6 lg:order-1 lg:col-span-5"
         >
-          <form onSubmit={lidarComIniciarPartida} className="space-y-5">
+          <form
+            onSubmit={lidarComIniciarPartida}
+            className="flex flex-col gap-3 sm:gap-5"
+          >
+            {/* Ação Principal + Resumo Dinâmico (logo abaixo do tabuleiro no mobile; no final do painel no desktop) */}
+            <div className="order-1 space-y-2.5 lg:order-4">
+              {emPartida && partidaAtual ? (
+                <div className="grid grid-cols-3 gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-2.5 text-center sm:p-3">
+                  <div>
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">
+                      Gemas
+                    </span>
+                    <span className="tabular-nums font-mono text-sm font-bold text-white sm:text-base">
+                      {partidaAtual.celulasReveladas.length}/
+                      {TOTAL_CELULAS - partidaAtual.quantidadeMinas}
+                    </span>
+                  </div>
+                  <div className="border-x border-emerald-500/25">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">
+                      Atual
+                    </span>
+                    <span className="tabular-nums font-mono text-sm font-bold text-amber-300 sm:text-base">
+                      {formatarMultiplicador(partidaAtual.multiplicadorAtual)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">
+                      Próxima
+                    </span>
+                    <span className="tabular-nums font-mono text-sm font-bold text-emerald-300 sm:text-base">
+                      {partidaAtual.proximoMultiplicador
+                        ? formatarMultiplicador(partidaAtual.proximoMultiplicador)
+                        : 'Máx'}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[#26201b] bg-[#0d0b09] p-2.5 text-center sm:gap-3 sm:p-3">
+                  <div>
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
+                      1ª Gema Segura
+                    </span>
+                    <span className="tabular-nums font-mono text-sm font-bold text-emerald-400 sm:text-base">
+                      {formatarMultiplicador(primeiraGemaPreview)}
+                    </span>
+                  </div>
+                  <div className="border-l border-[#241e19]">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
+                      Teto ({totalGemasTabuleiro} gemas)
+                    </span>
+                    <span className="tabular-nums font-mono text-sm font-bold text-amber-300 sm:text-base">
+                      {formatarMultiplicador(tetoPreview)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {erro && <Alerta variante="erro">{erro}</Alerta>}
+
+              {!usuario ? (
+                <Link
+                  href="/entrar"
+                  className={classesBotao({
+                    variante: 'primario',
+                    tamanho: 'lg',
+                    larguraTotal: true,
+                  })}
+                >
+                  Entrar na conta para jogar
+                </Link>
+              ) : emPartida && partidaAtual ? (
+                <div className="grid gap-2 sm:grid-cols-1">
+                  <Botao
+                    type="button"
+                    variante="positivo"
+                    tamanho="lg"
+                    larguraTotal
+                    carregando={processandoAcao}
+                    disabled={
+                      partidaAtual.celulasReveladas.length < 1 ||
+                      celulaCarregando !== null
+                    }
+                    onClick={() => void lidarComCashout()}
+                  >
+                    <Coins className="h-4 w-4" aria-hidden="true" />
+                    {partidaAtual.celulasReveladas.length < 1
+                      ? 'Abra 1 casa segura para sacar'
+                      : `Sacar ${formatarBrl(partidaAtual.valorPremioAtual)} (${formatarMultiplicador(partidaAtual.multiplicadorAtual)})`}
+                  </Botao>
+
+                  <Botao
+                    type="button"
+                    variante="secundario"
+                    tamanho="md"
+                    larguraTotal
+                    disabled={processandoAcao || celulaCarregando !== null}
+                    onClick={() => void lidarComCasaAleatoria()}
+                  >
+                    <Shuffle
+                      className="h-4 w-4 text-amber-300"
+                      aria-hidden="true"
+                    />
+                    Escolher Casa Aleatória
+                  </Botao>
+                </div>
+              ) : (
+                <Botao
+                  type="submit"
+                  variante="jogo"
+                  tamanho="lg"
+                  larguraTotal
+                  carregando={processandoAcao}
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  {processandoAcao
+                    ? 'Preparando tabuleiro...'
+                    : `Iniciar Partida (${formatarBrl(Number(valorApostado) || 0)})`}
+                </Botao>
+              )}
+            </div>
+
+            {/* Controle de Aposta */}
+            <div className="order-2 lg:order-2">
+              <ControlesAposta
+                idInput="valorCampoMinado"
+                rotulo="Valor da Aposta"
+                valor={valorApostado}
+                aoMudarValor={setValorApostado}
+                minimo={apostaMinima}
+                maximo={apostaMaxima}
+                saldoDisponivel={usuario?.saldoDisponivel ?? null}
+                atalhosBase={ATALHOS_VALOR}
+                desabilitado={emPartida || processandoAcao}
+              />
+            </div>
+
             {/* Seletor de Minas */}
-            <div className="space-y-3">
+            <div className="order-3 space-y-2.5 lg:order-1">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="sliderMinas"
@@ -496,7 +662,7 @@ export default function PaginaCampoMinado() {
                         setQuantidadeMinas(qtd);
                       }}
                       className={cn(
-                        'tabular-nums rounded-xl border py-2 font-mono text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 disabled:cursor-not-allowed disabled:opacity-50',
+                        'tabular-nums rounded-xl border py-1.5 font-mono text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 disabled:cursor-not-allowed disabled:opacity-50 sm:py-2',
                         ativo
                           ? 'border-amber-300 bg-amber-400 text-stone-950'
                           : 'border-[#2c2520] bg-[#0d0b09] text-[#d4cabd] hover:border-amber-400/45 hover:text-white',
@@ -508,13 +674,13 @@ export default function PaginaCampoMinado() {
                 })}
               </div>
 
-              <div className="flex items-center gap-3 rounded-xl border border-[#26201b] bg-[#0d0b09] px-3 py-2">
+              <div className="flex items-center gap-3 rounded-xl border border-[#26201b] bg-[#0d0b09] px-3 py-1.5 sm:py-2">
                 <button
                   type="button"
                   aria-label="Reduzir minas"
                   disabled={emPartida || processandoAcao || quantidadeMinas <= 1}
                   onClick={() => setQuantidadeMinas((v) => Math.max(1, v - 1))}
-                  className="rounded-lg border border-[#322a24] p-1.5 text-[#c9beb0] transition hover:border-amber-400/50 hover:text-white disabled:opacity-40"
+                  className="rounded-lg border border-[#322a24] p-1 text-[#c9beb0] transition hover:border-amber-400/50 hover:text-white disabled:opacity-40 sm:p-1.5"
                 >
                   <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -535,140 +701,16 @@ export default function PaginaCampoMinado() {
                     emPartida || processandoAcao || quantidadeMinas >= 24
                   }
                   onClick={() => setQuantidadeMinas((v) => Math.min(24, v + 1))}
-                  className="rounded-lg border border-[#322a24] p-1.5 text-[#c9beb0] transition hover:border-amber-400/50 hover:text-white disabled:opacity-40"
+                  className="rounded-lg border border-[#322a24] p-1 text-[#c9beb0] transition hover:border-amber-400/50 hover:text-white disabled:opacity-40 sm:p-1.5"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             </div>
-
-            <ControlesAposta
-              idInput="valorCampoMinado"
-              rotulo="Valor da Aposta"
-              valor={valorApostado}
-              aoMudarValor={setValorApostado}
-              minimo={apostaMinima}
-              maximo={apostaMaxima}
-              saldoDisponivel={usuario?.saldoDisponivel ?? null}
-              atalhosBase={ATALHOS_VALOR}
-              desabilitado={emPartida || processandoAcao}
-            />
-
-            {/* Resumo Dinâmico */}
-            {emPartida && partidaAtual ? (
-              <div className="grid grid-cols-3 gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-center">
-                <div>
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">
-                    Gemas
-                  </span>
-                  <span className="tabular-nums font-mono text-base font-bold text-white">
-                    {partidaAtual.celulasReveladas.length}/
-                    {TOTAL_CELULAS - partidaAtual.quantidadeMinas}
-                  </span>
-                </div>
-                <div className="border-x border-emerald-500/25">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">
-                    Atual
-                  </span>
-                  <span className="tabular-nums font-mono text-base font-bold text-amber-300">
-                    {formatarMultiplicador(partidaAtual.multiplicadorAtual)}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">
-                    Próxima
-                  </span>
-                  <span className="tabular-nums font-mono text-base font-bold text-emerald-300">
-                    {partidaAtual.proximoMultiplicador
-                      ? formatarMultiplicador(partidaAtual.proximoMultiplicador)
-                      : 'Máx'}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#26201b] bg-[#0d0b09] p-3 text-center">
-                <div>
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
-                    1ª Gema Segura
-                  </span>
-                  <span className="tabular-nums font-mono text-base font-bold text-emerald-400">
-                    {formatarMultiplicador(primeiraGemaPreview)}
-                  </span>
-                </div>
-                <div className="border-l border-[#241e19]">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
-                    Teto ({totalGemasTabuleiro} gemas)
-                  </span>
-                  <span className="tabular-nums font-mono text-base font-bold text-amber-300">
-                    {formatarMultiplicador(tetoPreview)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {erro && <Alerta variante="erro">{erro}</Alerta>}
-
-            {!usuario ? (
-              <Link
-                href="/entrar"
-                className={classesBotao({
-                  variante: 'primario',
-                  tamanho: 'lg',
-                  larguraTotal: true,
-                })}
-              >
-                Entrar na conta para jogar
-              </Link>
-            ) : emPartida && partidaAtual ? (
-              <div className="space-y-2.5">
-                <Botao
-                  type="button"
-                  variante="positivo"
-                  tamanho="lg"
-                  larguraTotal
-                  carregando={processandoAcao}
-                  disabled={
-                    partidaAtual.celulasReveladas.length < 1 ||
-                    celulaCarregando !== null
-                  }
-                  onClick={() => void lidarComCashout()}
-                >
-                  <Coins className="h-4 w-4" aria-hidden="true" />
-                  {partidaAtual.celulasReveladas.length < 1
-                    ? 'Abra 1 casa segura para sacar'
-                    : `Sacar ${formatarBrl(partidaAtual.valorPremioAtual)} (${formatarMultiplicador(partidaAtual.multiplicadorAtual)})`}
-                </Botao>
-
-                <Botao
-                  type="button"
-                  variante="secundario"
-                  tamanho="md"
-                  larguraTotal
-                  disabled={processandoAcao || celulaCarregando !== null}
-                  onClick={() => void lidarComCasaAleatoria()}
-                >
-                  <Shuffle className="h-4 w-4 text-amber-300" aria-hidden="true" />
-                  Escolher Casa Aleatória
-                </Botao>
-              </div>
-            ) : (
-              <Botao
-                type="submit"
-                variante="jogo"
-                tamanho="lg"
-                larguraTotal
-                carregando={processandoAcao}
-              >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                {processandoAcao
-                  ? 'Preparando tabuleiro...'
-                  : `Iniciar Partida (${formatarBrl(Number(valorApostado) || 0)})`}
-              </Botao>
-            )}
           </form>
 
           {/* Compromisso SHA-256 */}
-          <div className="mt-5 rounded-2xl border border-[#26201b] bg-[#0d0b09]/90 p-3.5 text-[11px] text-[#9e9386]">
+          <div className="mt-3.5 rounded-2xl border border-[#26201b] bg-[#0d0b09]/90 p-3 text-[11px] text-[#9e9386] sm:mt-5 sm:p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[#d4cabd]">
                 <ShieldCheck
@@ -709,18 +751,19 @@ export default function PaginaCampoMinado() {
           </div>
         </Cartao>
 
-        {/* Tabuleiro 5x5 + Banner de Resultado */}
+        {/* Tabuleiro 5x5 + Banner de Resultado (primeiro no mobile) */}
         <Cartao
           variante="padrao"
-          className="flex flex-col justify-between rounded-3xl border-amber-500/25 lg:col-span-7"
+          preenchimento="nenhum"
+          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-6 lg:order-2 lg:col-span-7"
         >
-          <div className="space-y-4">
+          <div className="space-y-2.5 sm:space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-[family-name:var(--font-display)] text-base font-bold text-[#f6f1e9]">
+                <h2 className="font-[family-name:var(--font-display)] text-sm font-bold text-[#f6f1e9] sm:text-base">
                   Tabuleiro 5×5
                 </h2>
-                <p className="text-xs text-[#9e9386]">
+                <p className="hidden text-xs text-[#9e9386] sm:block">
                   {emPartida
                     ? 'Clique nas casas ocultas para descobrir gemas e multiplicar seu prêmio.'
                     : partidaAtual
@@ -728,7 +771,7 @@ export default function PaginaCampoMinado() {
                       : 'Inicie uma partida ao lado para liberar o tabuleiro.'}
                 </p>
               </div>
-              {partidaAtual && (
+              {partidaAtual ? (
                 <Badge
                   variante={
                     partidaAtual.status === 'EM_ANDAMENTO'
@@ -746,6 +789,10 @@ export default function PaginaCampoMinado() {
                         ? 'TABULEIRO LIMPO'
                         : 'MINA ATINGIDA'}
                 </Badge>
+              ) : (
+                <span className="text-[11px] text-[#9e9386] sm:hidden">
+                  {quantidadeMinas} mina(s) • Toque em Iniciar abaixo
+                </span>
               )}
             </div>
 
@@ -753,7 +800,7 @@ export default function PaginaCampoMinado() {
             <div
               role="grid"
               aria-label="Tabuleiro Campo Minado 5 por 5"
-              className="mx-auto grid max-w-[460px] grid-cols-5 gap-2 rounded-2xl border border-[#2c2520] bg-[#0b0907] p-3 sm:gap-2.5 sm:p-4"
+              className="mx-auto grid max-w-[272px] grid-cols-5 gap-1.5 rounded-2xl border border-[#2c2520] bg-[#0b0907] p-2 sm:max-w-[460px] sm:gap-2.5 sm:p-4"
             >
               {Array.from({ length: TOTAL_CELULAS }, (_, indice) => {
                 const reveladaComoGema = celulasReveladasSet.has(indice);
@@ -798,11 +845,11 @@ export default function PaginaCampoMinado() {
                     )}
                   >
                     {carregandoEsta ? (
-                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-amber-400 border-t-transparent sm:h-5 sm:w-5" />
                     ) : ehMinaExplodida || ehMinaReveladaPosFim ? (
                       <Bomb
                         className={cn(
-                          'h-6 w-6 sm:h-7 sm:w-7',
+                          'h-5 w-5 sm:h-7 sm:w-7',
                           ehMinaExplodida ? 'animate-pulse text-rose-200' : 'opacity-80',
                         )}
                         aria-hidden="true"
@@ -810,13 +857,13 @@ export default function PaginaCampoMinado() {
                     ) : reveladaComoGema || ehGemaNaoAbertaPosFim ? (
                       <Gem
                         className={cn(
-                          'h-6 w-6 sm:h-7 sm:w-7',
+                          'h-5 w-5 sm:h-7 sm:w-7',
                           reveladaComoGema ? 'text-emerald-300' : 'opacity-45',
                         )}
                         aria-hidden="true"
                       />
                     ) : (
-                      <span className="h-2 w-2 rounded-full bg-current opacity-40" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-40 sm:h-2 sm:w-2" />
                     )}
                   </motion.button>
                 );
@@ -825,7 +872,7 @@ export default function PaginaCampoMinado() {
           </div>
 
           {/* Resultado Pós-Rodada */}
-          <div aria-live="polite" className="mt-5">
+          <div aria-live="polite" className="mt-3 sm:mt-5">
             <AnimatePresence mode="wait">
               {partidaAtual && !emPartida && (
                 <motion.div
@@ -835,13 +882,13 @@ export default function PaginaCampoMinado() {
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.22 }}
                   className={cn(
-                    'rounded-2xl border p-4 text-center',
+                    'rounded-2xl border p-3 text-center sm:p-4',
                     partidaAtual.status === 'DERROTA_MINA'
                       ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
                       : 'border-emerald-400/50 bg-emerald-500/12 text-emerald-200',
                   )}
                 >
-                  <p className="font-[family-name:var(--font-display)] text-lg font-extrabold">
+                  <p className="font-[family-name:var(--font-display)] text-base font-extrabold sm:text-lg">
                     {partidaAtual.status === 'DERROTA_MINA' ? (
                       'Você atingiu uma mina!'
                     ) : (
@@ -853,7 +900,7 @@ export default function PaginaCampoMinado() {
                       </>
                     )}
                   </p>
-                  <p className="tabular-nums mt-1 font-mono text-xs text-[#c9beb0]">
+                  <p className="tabular-nums mt-1 font-mono text-[11px] text-[#c9beb0] sm:text-xs">
                     {partidaAtual.celulasReveladas.length} gema(s) •
                     Multiplicador{' '}
                     {formatarMultiplicador(partidaAtual.multiplicadorAtual)} •

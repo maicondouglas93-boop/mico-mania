@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import {
   Bricolage_Grotesque,
   JetBrains_Mono,
@@ -36,6 +36,12 @@ export const metadata: Metadata = {
     'Mico Mania: entretenimento digital em BRL com regras transparentes e pagamentos via Pix.',
 };
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
+
 export default function LayoutRaiz({
   children,
 }: {
@@ -51,7 +57,7 @@ export default function LayoutRaiz({
           <ProvedorNotificacoes>
             <ProvedorAutenticacao>
               <BarraNavegacao />
-              <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-8">
+              <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 sm:px-4 sm:py-8">
                 {children}
               </main>
               <footer className="border-t border-amber-500/10 bg-[#0b0908]/90 py-5 text-center text-xs text-stone-500">

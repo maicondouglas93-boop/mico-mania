@@ -16,6 +16,7 @@ import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
 import {
   obterRegrasCacaNiquel,
   obterRegrasCampoMinado,
+  obterRegrasCrash,
   obterRegrasDado,
   obterRegrasRoleta,
   obterRegrasTigre,
@@ -37,10 +38,10 @@ interface MetricasJogoLobby {
   tetoPremio: string;
 }
 
-type CategoriaFiltro = 'TODOS' | 'SLOTS' | 'MESA';
+type CategoriaFiltro = 'TODOS' | 'SLOTS' | 'INSTANTANEOS' | 'MESA';
 
 const PADROES_METRICAS: Record<
-  'tigre' | 'campoMinado' | 'slot' | 'roleta' | 'dado',
+  'tigre' | 'crash' | 'campoMinado' | 'slot' | 'roleta' | 'dado',
   MetricasJogoLobby
 > = {
   tigre: {
@@ -51,6 +52,15 @@ const PADROES_METRICAS: Record<
     rtpNumero: 96.86,
     apostaMin: formatarBrl(0.5),
     tetoPremio: formatarMultiplicador(2500),
+  },
+  crash: {
+    titulo: 'Crash Foguete',
+    descricao:
+      'Multiplicador exponencial em tempo real com cashout manual ou automático e compromisso SHA-256 pré-voo.',
+    rtp: formatarPercentual(90, 2),
+    rtpNumero: 90,
+    apostaMin: formatarBrl(1),
+    tetoPremio: formatarMultiplicador(10_000),
   },
   campoMinado: {
     titulo: 'Campo Minado 5×5',
@@ -100,28 +110,57 @@ export default function PaginaLobby() {
     let ativo = true;
     void Promise.allSettled([
       obterRegrasTigre(),
+      obterRegrasCrash(),
       obterRegrasCampoMinado(),
       obterRegrasCacaNiquel(),
       obterRegrasRoleta(),
       obterRegrasDado(),
     ])
-      .then(([resTigre, resCampoMinado, resSlot, resRoleta, resDado]) => {
-        if (!ativo) return;
-        setMetricas((atual) => ({
-          tigre:
-            resTigre.status === 'fulfilled'
-              ? {
-                  titulo: resTigre.value.nomeExibicao || atual.tigre.titulo,
-                  descricao:
-                    resTigre.value.descricaoRegras || atual.tigre.descricao,
-                  rtpNumero: resTigre.value.rtpTeoricoPercentual,
-                  rtp: formatarPercentual(resTigre.value.rtpTeoricoPercentual, 2),
-                  apostaMin: formatarBrl(resTigre.value.limitesAposta.minima),
-                  tetoPremio: formatarMultiplicador(
-                    resTigre.value.multiplicadorMaximoTotal,
-                  ),
-                }
-              : atual.tigre,
+      .then(
+        ([
+          resTigre,
+          resCrash,
+          resCampoMinado,
+          resSlot,
+          resRoleta,
+          resDado,
+        ]) => {
+          if (!ativo) return;
+          setMetricas((atual) => ({
+            tigre:
+              resTigre.status === 'fulfilled'
+                ? {
+                    titulo: resTigre.value.nomeExibicao || atual.tigre.titulo,
+                    descricao:
+                      resTigre.value.descricaoRegras || atual.tigre.descricao,
+                    rtpNumero: resTigre.value.rtpTeoricoPercentual,
+                    rtp: formatarPercentual(
+                      resTigre.value.rtpTeoricoPercentual,
+                      2,
+                    ),
+                    apostaMin: formatarBrl(resTigre.value.limitesAposta.minima),
+                    tetoPremio: formatarMultiplicador(
+                      resTigre.value.multiplicadorMaximoTotal,
+                    ),
+                  }
+                : atual.tigre,
+            crash:
+              resCrash.status === 'fulfilled'
+                ? {
+                    titulo: resCrash.value.nomeExibicao || atual.crash.titulo,
+                    descricao:
+                      resCrash.value.descricaoRegras || atual.crash.descricao,
+                    rtpNumero: resCrash.value.rtpTeoricoPercentual,
+                    rtp: formatarPercentual(
+                      resCrash.value.rtpTeoricoPercentual,
+                      2,
+                    ),
+                    apostaMin: formatarBrl(resCrash.value.limitesAposta.minima),
+                    tetoPremio: formatarMultiplicador(
+                      resCrash.value.multiplicadorMaximo,
+                    ),
+                  }
+                : atual.crash,
           campoMinado:
             resCampoMinado.status === 'fulfilled'
               ? {
@@ -217,10 +256,20 @@ export default function PaginaLobby() {
       ...metricas.tigre,
     },
     {
+      href: '/jogos/crash',
+      categoria: 'INSTANTANEOS' as const,
+      rotuloCategoria: 'Crash & Minas',
+      selo: 'NOVO • MULTIPLICADOR',
+      seloVariante: 'jogo' as VarianteBadge,
+      destaquePrincipal: false,
+      imagem: '/imagens/jogo-crash.jpg',
+      ...metricas.crash,
+    },
+    {
       href: '/jogos/campo-minado',
-      categoria: 'MESA' as const,
-      rotuloCategoria: 'Mesa & Estratégia',
-      selo: 'NOVO • ESTRATÉGIA',
+      categoria: 'INSTANTANEOS' as const,
+      rotuloCategoria: 'Crash & Minas',
+      selo: 'ESTRATÉGIA',
       seloVariante: 'ouro' as VarianteBadge,
       destaquePrincipal: false,
       imagem: '/imagens/jogo-campo-minado.jpg',
@@ -265,6 +314,7 @@ export default function PaginaLobby() {
 
   const maiorRtpNumero = Math.max(
     metricas.tigre.rtpNumero,
+    metricas.crash.rtpNumero,
     metricas.campoMinado.rtpNumero,
     metricas.slot.rtpNumero,
     metricas.roleta.rtpNumero,
@@ -281,6 +331,11 @@ export default function PaginaLobby() {
       id: 'SLOTS',
       rotulo: 'Slots & 3×3',
       total: jogosCatalogo.filter((j) => j.categoria === 'SLOTS').length,
+    },
+    {
+      id: 'INSTANTANEOS',
+      rotulo: 'Crash & Minas',
+      total: jogosCatalogo.filter((j) => j.categoria === 'INSTANTANEOS').length,
     },
     {
       id: 'MESA',
@@ -317,7 +372,7 @@ export default function PaginaLobby() {
             </h1>
 
             <p className="max-w-xl text-sm leading-relaxed text-[#c9beb0] sm:text-base">
-              Cinco mesas originais em Reais com regras transparentes, animação
+              Seis mesas originais em Reais com regras transparentes, animação
               fluida a cada rodada e movimentação via Pix direto na sua carteira.
             </p>
 
@@ -385,7 +440,7 @@ export default function PaginaLobby() {
               Catálogo
             </span>
             <span className="font-[family-name:var(--font-display)] text-lg font-bold text-amber-300">
-              5 Jogos Originais
+              6 Jogos Originais
             </span>
           </div>
 

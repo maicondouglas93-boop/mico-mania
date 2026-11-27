@@ -361,20 +361,63 @@ export default function PaginaTigreDaSorte() {
   const simboloWild = regras?.simbolos.find((s) => s.simbolo === 'WILD');
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-3 sm:space-y-8">
       <CelebracaoPremio ativo={mostrarCelebracao} epico={bonusAtivo} />
 
       {/* Cabeçalho do Jogo */}
-      <div className="space-y-3">
+      <div className="space-y-2 sm:space-y-3">
+        <div className="flex items-center justify-between gap-2 sm:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href="/"
+              aria-label="Voltar ao Salão"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c2520] bg-[#14110e] text-[#c9beb0] transition hover:border-amber-400/50 hover:text-amber-300"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <h1 className="truncate font-[family-name:var(--font-display)] text-base font-extrabold text-[#f6f1e9]">
+              {regras?.nomeExibicao || 'Tigre da Sorte 3×3'}
+            </h1>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Botao
+              variante={modoTurbo ? 'primario' : 'secundario'}
+              tamanho="sm"
+              aria-pressed={modoTurbo}
+              onClick={() => {
+                tocarCliqueBotao();
+                setModoTurbo((v) => !v);
+              }}
+              className="h-8 px-2 text-xs"
+            >
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              Turbo
+            </Botao>
+            <Botao
+              variante="secundario"
+              tamanho="sm"
+              onClick={() => {
+                tocarCliqueBotao();
+                setModalRegrasAberto(true);
+              }}
+              className="h-8 px-2 text-xs"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+              Regras
+            </Botao>
+          </div>
+        </div>
+
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
+          className="hidden items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:inline-flex"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Voltar ao Salão
         </Link>
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
           <div className="flex min-w-0 items-center gap-3.5">
             <Image
               src="/imagens/jogo-tigre-da-sorte.jpg"
@@ -430,13 +473,13 @@ export default function PaginaTigreDaSorte() {
       </div>
 
       {/* Área Principal: Gabinete + Tabela de Pagamentos */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
         {/* Gabinete 3x3 */}
-        <div className="min-w-0 space-y-5 rounded-3xl border border-amber-400/30 bg-gradient-to-b from-[#201212] via-[#150f0f] to-[#0e0b0a] p-4 shadow-[var(--shadow-elevated)] sm:p-6 lg:col-span-7">
+        <div className="min-w-0 space-y-3 rounded-3xl border border-amber-400/30 bg-gradient-to-b from-[#201212] via-[#150f0f] to-[#0e0b0a] p-3 shadow-[var(--shadow-elevated)] sm:space-y-5 sm:p-6 lg:col-span-7">
           {/* Topo Bônus 10x */}
           <div
             className={cn(
-              'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs transition',
+              'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] transition sm:px-3.5 sm:py-2.5 sm:text-xs',
               bonusAtivo
                 ? 'anim-pulso-premio border-amber-300 bg-gradient-to-r from-amber-500/25 via-orange-500/20 to-amber-500/25 text-amber-100'
                 : 'border-amber-500/20 bg-black/35 text-amber-200',
@@ -444,21 +487,21 @@ export default function PaginaTigreDaSorte() {
           >
             <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold uppercase tracking-wider">
               <Flame className="h-4 w-4 shrink-0 text-orange-400" aria-hidden="true" />
-              Tela Cheia = Multiplicador 10×{' '}
+              Tela Cheia 10×{' '}
               <span className="tabular-nums font-mono text-amber-300">
                 (até{' '}
                 {formatarMultiplicador(regras?.multiplicadorMaximoTotal ?? 2500)})
               </span>
             </span>
             <Badge variante="neutro" className="font-mono text-[10px]">
-              5 linhas ativas
+              5 linhas
             </Badge>
           </div>
 
           {/* Moldura da Grade 3x3 */}
-          <div className="rounded-2xl border border-amber-500/30 bg-[#090706]/95 p-3.5 shadow-inner sm:p-5">
-            <div className="relative mx-auto w-full max-w-[440px]">
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+          <div className="rounded-2xl border border-amber-500/30 bg-[#090706]/95 p-2.5 shadow-inner sm:p-5">
+            <div className="relative mx-auto w-full max-w-[272px] sm:max-w-[440px]">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
                 {gradeExibida.map((simbolo, indice) => {
                   const col = indice % 3;
                   const visual = VISUAL_SIMBOLO[simbolo];
@@ -538,7 +581,7 @@ export default function PaginaTigreDaSorte() {
             </div>
 
             {/* Legenda das 5 Linhas */}
-            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-1 sm:mt-3.5 sm:gap-1.5">
               {LINHAS_MAPA.map((linha) => {
                 const premiada =
                   !girando && linhasPremiadasChaves.has(linha.indices.join(','));
@@ -618,46 +661,50 @@ export default function PaginaTigreDaSorte() {
           </div>
 
           {/* Controles de Aposta + Ação */}
-          <form onSubmit={lidarComGiro} className="space-y-4">
-            <ControlesAposta
-              idInput="valorTigre"
-              rotulo="Valor do Giro"
-              valor={valorApostado}
-              aoMudarValor={setValorApostado}
-              minimo={apostaMinima}
-              maximo={apostaMaxima}
-              saldoDisponivel={usuario?.saldoDisponivel ?? null}
-              atalhosBase={ATALHOS_VALOR}
-              desabilitado={girando}
-            />
+          <form onSubmit={lidarComGiro} className="flex flex-col gap-3 sm:gap-4">
+            <div className="order-1 space-y-2 lg:order-2">
+              {erro && <Alerta variante="erro">{erro}</Alerta>}
 
-            {erro && <Alerta variante="erro">{erro}</Alerta>}
+              {usuario ? (
+                <Botao
+                  type="submit"
+                  variante="jogo"
+                  tamanho="lg"
+                  larguraTotal
+                  carregando={girando}
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  {girando
+                    ? 'Girando Tigre da Sorte...'
+                    : `Girar (${formatarBrl(valorAtual)})`}
+                </Botao>
+              ) : (
+                <Link
+                  href="/entrar"
+                  className={classesBotao({
+                    variante: 'primario',
+                    tamanho: 'lg',
+                    larguraTotal: true,
+                  })}
+                >
+                  Entrar na conta para jogar
+                </Link>
+              )}
+            </div>
 
-            {usuario ? (
-              <Botao
-                type="submit"
-                variante="jogo"
-                tamanho="lg"
-                larguraTotal
-                carregando={girando}
-              >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                {girando
-                  ? 'Girando Tigre da Sorte...'
-                  : `Girar (${formatarBrl(valorAtual)})`}
-              </Botao>
-            ) : (
-              <Link
-                href="/entrar"
-                className={classesBotao({
-                  variante: 'primario',
-                  tamanho: 'lg',
-                  larguraTotal: true,
-                })}
-              >
-                Entrar na conta para jogar
-              </Link>
-            )}
+            <div className="order-2 lg:order-1">
+              <ControlesAposta
+                idInput="valorTigre"
+                rotulo="Valor do Giro"
+                valor={valorApostado}
+                aoMudarValor={setValorApostado}
+                minimo={apostaMinima}
+                maximo={apostaMaxima}
+                saldoDisponivel={usuario?.saldoDisponivel ?? null}
+                atalhosBase={ATALHOS_VALOR}
+                desabilitado={girando}
+              />
+            </div>
           </form>
 
           <Alerta variante="info">

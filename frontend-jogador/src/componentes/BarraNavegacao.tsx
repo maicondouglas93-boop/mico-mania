@@ -15,6 +15,7 @@ import {
   LogOut,
   Menu,
   Plus,
+  Rocket,
   Volume2,
   VolumeX,
   Wallet,
@@ -35,12 +36,23 @@ const LINKS_NAVEGACAO = [
     icone: Flame,
   },
   {
+    href: '/jogos/crash',
+    rotulo: 'Crash Foguete',
+    rotuloCurto: 'Crash',
+    icone: Rocket,
+  },
+  {
     href: '/jogos/campo-minado',
     rotulo: 'Campo Minado',
     rotuloCurto: 'Minas',
     icone: Bomb,
   },
-  { href: '/jogos/caca-niquel', rotulo: 'Slots 777', rotuloCurto: 'Slots', icone: Crown },
+  {
+    href: '/jogos/caca-niquel',
+    rotulo: 'Slots 777',
+    rotuloCurto: 'Slots',
+    icone: Crown,
+  },
   { href: '/jogos/roleta', rotulo: 'Roleta', icone: Disc3 },
   {
     href: '/jogos/dado-justo',
@@ -133,8 +145,8 @@ export function BarraNavegacao() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#251f1a] bg-[#0d0b09]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
+      <header className="sticky top-0 z-40 border-b border-[#251f1a] bg-[#0d0b09]/92 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-2.5">
           <div className="flex shrink-0 items-center gap-3 xl:gap-5">
             <Link
               href="/"
@@ -176,11 +188,11 @@ export function BarraNavegacao() {
                         : 'text-[#c9beb0] hover:bg-white/[0.05] hover:text-white',
                     )}
                   >
-                    <Icone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="xl:hidden">
-                      {item.rotuloCurto ?? item.rotulo}
-                    </span>
-                    <span className="hidden xl:inline">{item.rotulo}</span>
+                    <Icone
+                      className="hidden h-3.5 w-3.5 shrink-0 xl:block"
+                      aria-hidden="true"
+                    />
+                    <span>{item.rotuloCurto ?? item.rotulo}</span>
                   </Link>
                 );
               })}

@@ -24,6 +24,13 @@ import {
   RepositorioCarteira,
 } from '../../src/modelos/carteiraModelo';
 import {
+  construirPartidaCrashPublica,
+  RepositorioCrashFoguete,
+  ResultadoAcaoCrash,
+  RodadaCrashRegistro,
+  StatusPartidaCrashSistema,
+} from '../../src/modelos/crashFogueteModelo';
+import {
   RepositorioDadoJusto,
   RodadaDadoJustoRegistro,
 } from '../../src/modelos/dadoJustoModelo';
@@ -56,6 +63,12 @@ import {
   calcularValorPremioCampoMinadoCentavos,
   TOTAL_CELULAS_CAMPO_MINADO,
 } from '../../src/utilitarios/campoMinado';
+import {
+  calcularDuracaoParaMultiplicadorMs,
+  calcularMultiplicadorNoInstante,
+  calcularValorPremioCrashCentavos,
+  MULTIPLICADOR_MINIMO_SAQUE_CRASH,
+} from '../../src/utilitarios/crashFoguete';
 import { deCentavos } from '../../src/utilitarios/moeda';
 
 export type RodadaGenericaRegistro =
@@ -63,7 +76,8 @@ export type RodadaGenericaRegistro =
   | RodadaDadoJustoRegistro
   | RodadaCacaNiquelRegistro
   | RodadaTigreRegistro
-  | RodadaCampoMinadoRegistro;
+  | RodadaCampoMinadoRegistro
+  | RodadaCrashRegistro;
 
 export interface BancoMemoriaTeste {
   usuarios: Map<string, UsuarioRegistro>;
@@ -91,7 +105,10 @@ export interface BancoMemoriaTeste {
  * Cria repositórios em memória com comportamento transacional, idempotência e bloqueio de saldo
  * equivalentes aos repositórios Prisma/PostgreSQL para uso nos testes automatizados.
  */
-export function criarBancoMemoriaTeste(): BancoMemoriaTeste {
+export function criarBancoMemoriaTeste(
+  opcoes: { obterAgoraMsCrash?: () => number } = {},
+): BancoMemoriaTeste {
+  const obterAgoraMsCrash = opcoes.obterAgoraMsCrash ?? (() => Date.now());
   const usuarios = new Map<string, UsuarioRegistro>();
   const lancamentos: LancamentoLedgerRegistro[] = [];
   const saques = new Map<string, SolicitacaoSaqueRegistro>();
@@ -116,6 +133,24 @@ export function criarBancoMemoriaTeste(): BancoMemoriaTeste {
     chaveIdempotencia: string;
     rodadaJogoId: string | null;
     criadoEm: string;
+    encerradaEm: string | null;
+  }> = [];
+  const partidasCrash: Array<{
+    id: string;
+    usuarioId: string;
+    status: StatusPartidaCrashSistema;
+    valorApostadoCentavos: number;
+    autoCashout: number | null;
+    pontoCrash: number;
+    multiplicadorSaque: number | null;
+    valorPremioCentavos: number;
+    sementeVerificacao: string;
+    hashRodada: string;
+    rtpTeoricoPercentual: number;
+    margemCasaPercentual: number;
+    chaveIdempotencia: string;
+    rodadaJogoId: string | null;
+    iniciadoEm: string;
     encerradaEm: string | null;
   }> = [];
   let contadorTempoMs = Date.now();
@@ -1986,6 +2021,422 @@ export function criarBancoMemoriaTeste(): BancoMemoriaTeste {
     },
   };
 
+  function encerrarCrashMemoria(
+    partida: (typeof partidasCrash)[number],
+    usuario: UsuarioRegistro,
+    statusFinal: 'CASHOUT' | 'CRASH',
+    multiplicadorSaque: number | null,
+    agoraMs: number,
+  ): {
+    partida: ReturnType<typeof construirPartidaCrashPublica>;
+    rodada: RodadaCrashRegistro;
+    saldo: { saldoDisponivel: number; saldoBloqueado: number; moeda: 'BRL' };
+    encerrada: true;
+  } {
+    const multAplicado =
+      statusFinal === 'CASHOUT' && multiplicadorSaque !== null
+        ? multiplicadorSaque
+        : 0;
+    const valorPremioCentavos =
+      statusFinal === 'CASHOUT' && multiplicadorSaque !== null
+        ? calcularValorPremioCrashCentavos(
+            partida.valorApostadoCentavos,
+            multiplicadorSaque,
+          )
+        : 0;
+    const saldoAnterior = usuario.saldoDisponivelCentavos;
+    const saldoFinal = saldoAnterior + valorPremioCentavos;
+    usuario.saldoDisponivelCentavos = saldoFinal;
+
+    const rodada: RodadaCrashRegistro = {
+      id: randomUUID(),
+      usuarioId: usuario.id,
+      tipoJogo: 'CRASH_FOGUETE',
+      valorApostado: deCentavos(partida.valorApostadoCentavos),
+      multiplicadorAplicado: multAplicado,
+      valorPremio: deCentavos(valorPremioCentavos),
+      lucroLiquido: deCentavos(valorPremioCentavos - partida.valorApostadoCentavos),
+      rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+      margemCasaPercentual: partida.margemCasaPercentual,
+      entradaAposta: {
+        valorApostado: deCentavos(partida.valorApostadoCentavos),
+        autoCashout: partida.autoCashout,
+      },
+      resultadoSorteio: {
+        ganhou: statusFinal === 'CASHOUT',
+        status: statusFinal,
+        pontoCrash: partida.pontoCrash,
+        multiplicadorSaque,
+        autoCashout: partida.autoCashout,
+        hashRodada: partida.hashRodada,
+        sementeVerificacao: partida.sementeVerificacao,
+      },
+      chaveIdempotencia: `crash:rodada:${partida.id}`,
+      criadoEm: new Date(agoraMs).toISOString(),
+    };
+    rodadas.push(rodada);
+
+    partida.status = statusFinal;
+    partida.multiplicadorSaque = multiplicadorSaque;
+    partida.valorPremioCentavos = valorPremioCentavos;
+    partida.rodadaJogoId = rodada.id;
+    partida.encerradaEm = new Date(agoraMs).toISOString();
+
+    if (valorPremioCentavos > 0) {
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'PREMIO_CREDITADO',
+        valor: deCentavos(valorPremioCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:premio:${rodada.id}`,
+        descricao: `Prêmio Crash Foguete (${multAplicado.toFixed(2)}x)`,
+        metadados: { rodadaId: rodada.id, partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+    }
+
+    return {
+      partida: construirPartidaCrashPublica(partida, agoraMs),
+      rodada,
+      saldo: {
+        saldoDisponivel: deCentavos(saldoFinal),
+        saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+        moeda: 'BRL',
+      },
+      encerrada: true,
+    };
+  }
+
+  function tentarLiquidarCrashMemoria(
+    partida: (typeof partidasCrash)[number],
+    usuario: UsuarioRegistro,
+    agoraMs: number,
+  ) {
+    const decorridoMs = agoraMs - new Date(partida.iniciadoEm).getTime();
+    const multAtual = calcularMultiplicadorNoInstante(decorridoMs);
+
+    if (
+      partida.autoCashout !== null &&
+      partida.pontoCrash >= partida.autoCashout &&
+      multAtual >= partida.autoCashout
+    ) {
+      const momentoSaqueMs =
+        new Date(partida.iniciadoEm).getTime() +
+        calcularDuracaoParaMultiplicadorMs(partida.autoCashout);
+      return encerrarCrashMemoria(
+        partida,
+        usuario,
+        'CASHOUT',
+        partida.autoCashout,
+        Math.min(agoraMs, momentoSaqueMs),
+      );
+    }
+
+    if (multAtual >= partida.pontoCrash) {
+      return encerrarCrashMemoria(partida, usuario, 'CRASH', null, agoraMs);
+    }
+
+    return {
+      partida: construirPartidaCrashPublica(partida, agoraMs),
+      rodada: null as RodadaCrashRegistro | null,
+      saldo: {
+        saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+        saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+        moeda: 'BRL' as const,
+      },
+      encerrada: false,
+      multAtual,
+    };
+  }
+
+  const repositorioCrashFoguete: RepositorioCrashFoguete = {
+    async obterEstadoAtivo(usuarioId) {
+      const agoraMs = obterAgoraMsCrash();
+      const servidorAgoraIso = new Date(agoraMs).toISOString();
+      const usuario = usuarios.get(usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+
+      const ativa = [...partidasCrash]
+        .reverse()
+        .find((p) => p.usuarioId === usuarioId && p.status === 'EM_VOO');
+
+      if (!ativa) {
+        return {
+          partida: null,
+          rodada: null,
+          saldo: {
+            saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          servidorAgoraIso,
+        };
+      }
+
+      const liq = tentarLiquidarCrashMemoria(ativa, usuario, agoraMs);
+      return {
+        partida: liq.partida,
+        rodada: liq.rodada,
+        saldo: liq.saldo,
+        servidorAgoraIso,
+      };
+    },
+
+    async iniciarPartida(comando): Promise<ResultadoAcaoCrash> {
+      const agoraMs = obterAgoraMsCrash();
+      const servidorAgoraIso = new Date(agoraMs).toISOString();
+
+      const existente = partidasCrash.find(
+        (p) => p.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        const rodadaExistente = existente.rodadaJogoId
+          ? ((rodadas.find((r) => r.id === existente.rodadaJogoId) as RodadaCrashRegistro | undefined) ?? null)
+          : null;
+        return {
+          partida: construirPartidaCrashPublica(existente, agoraMs),
+          rodada: rodadaExistente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          servidorAgoraIso,
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const ativa = [...partidasCrash]
+        .reverse()
+        .find((p) => p.usuarioId === comando.usuarioId && p.status === 'EM_VOO');
+      if (ativa) {
+        const liq = tentarLiquidarCrashMemoria(ativa, usuario, agoraMs);
+        if (!liq.encerrada) {
+          throw new ErroAplicacao(
+            'Você já possui um voo em andamento. Aguarde ou retire antes de lançar novamente.',
+            409,
+            'PARTIDA_EM_ANDAMENTO',
+          );
+        }
+      }
+
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para lançar o foguete.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const voo = comando.gerarVoo();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      usuario.saldoDisponivelCentavos = saldoAposDebito;
+
+      const crashInstantaneo = voo.pontoCrash <= 1;
+      const partida: (typeof partidasCrash)[number] = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        status: crashInstantaneo ? 'CRASH' : 'EM_VOO',
+        valorApostadoCentavos: comando.valorApostadoCentavos,
+        autoCashout: comando.autoCashout,
+        pontoCrash: voo.pontoCrash,
+        multiplicadorSaque: null,
+        valorPremioCentavos: 0,
+        sementeVerificacao: voo.sementeVerificacao,
+        hashRodada: voo.hashRodada,
+        rtpTeoricoPercentual: voo.rtpTeoricoPercentual,
+        margemCasaPercentual: voo.margemCasaPercentual,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        rodadaJogoId: null,
+        iniciadoEm: servidorAgoraIso,
+        encerradaEm: crashInstantaneo ? servidorAgoraIso : null,
+      };
+      partidasCrash.push(partida);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-comando.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: partida.id,
+        chaveIdempotencia: `crash:aposta:${partida.id}`,
+        descricao: 'Débito de aposta no Crash Foguete',
+        metadados: { partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (crashInstantaneo) {
+        const rodada: RodadaCrashRegistro = {
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipoJogo: 'CRASH_FOGUETE',
+          valorApostado: deCentavos(comando.valorApostadoCentavos),
+          multiplicadorAplicado: 0,
+          valorPremio: 0,
+          lucroLiquido: deCentavos(-comando.valorApostadoCentavos),
+          rtpTeoricoPercentual: voo.rtpTeoricoPercentual,
+          margemCasaPercentual: voo.margemCasaPercentual,
+          entradaAposta: {
+            valorApostado: deCentavos(comando.valorApostadoCentavos),
+            autoCashout: comando.autoCashout,
+          },
+          resultadoSorteio: {
+            ganhou: false,
+            status: 'CRASH',
+            pontoCrash: voo.pontoCrash,
+            multiplicadorSaque: null,
+            autoCashout: comando.autoCashout,
+            hashRodada: voo.hashRodada,
+            sementeVerificacao: voo.sementeVerificacao,
+          },
+          chaveIdempotencia: `crash:rodada:${partida.id}`,
+          criadoEm: servidorAgoraIso,
+        };
+        rodadas.push(rodada);
+        partida.rodadaJogoId = rodada.id;
+
+        return {
+          partida: construirPartidaCrashPublica(partida, agoraMs),
+          rodada,
+          saldo: {
+            saldoDisponivel: deCentavos(saldoAposDebito),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          servidorAgoraIso,
+          idempotente: false,
+        };
+      }
+
+      return {
+        partida: construirPartidaCrashPublica(partida, agoraMs),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoAposDebito),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        servidorAgoraIso,
+        idempotente: false,
+      };
+    },
+
+    async realizarCashout(comando) {
+      const agoraMs = obterAgoraMsCrash();
+      const servidorAgoraIso = new Date(agoraMs).toISOString();
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = comando.partidaId
+        ? partidasCrash.find((p) => p.id === comando.partidaId)
+        : [...partidasCrash]
+            .reverse()
+            .find((p) => p.usuarioId === comando.usuarioId && p.status === 'EM_VOO');
+
+      if (!partida) {
+        throw new ErroAplicacao(
+          'Nenhuma partida do Crash Foguete em voo encontrada.',
+          404,
+          'PARTIDA_NAO_ENCONTRADA',
+        );
+      }
+      if (partida.usuarioId !== comando.usuarioId) {
+        throw new ErroAplicacao(
+          'Você não tem permissão para acessar esta partida.',
+          403,
+          'ACESSO_NEGADO',
+        );
+      }
+      if (partida.status !== 'EM_VOO') {
+        throw new ErroAplicacao(
+          'Esta partida do Crash Foguete já foi encerrada.',
+          409,
+          'PARTIDA_JA_ENCERRADA',
+        );
+      }
+
+      const liq = tentarLiquidarCrashMemoria(partida, usuario, agoraMs);
+      if (liq.encerrada) {
+        return {
+          partida: liq.partida,
+          rodada: liq.rodada,
+          saldo: liq.saldo,
+          servidorAgoraIso,
+        };
+      }
+
+      if (liq.multAtual < MULTIPLICADOR_MINIMO_SAQUE_CRASH) {
+        throw new ErroAplicacao(
+          `Aguarde o foguete atingir ${MULTIPLICADOR_MINIMO_SAQUE_CRASH.toFixed(2)}x para realizar o saque.`,
+          422,
+          'MULTIPLICADOR_MINIMO_NAO_ATINGIDO',
+        );
+      }
+
+      const saque = encerrarCrashMemoria(
+        partida,
+        usuario,
+        'CASHOUT',
+        liq.multAtual,
+        agoraMs,
+      );
+
+      return {
+        partida: saque.partida,
+        rodada: saque.rodada,
+        saldo: saque.saldo,
+        servidorAgoraIso,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaCrashRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'CRASH_FOGUETE',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
   return {
     usuarios,
     lancamentos,
@@ -2002,6 +2453,7 @@ export function criarBancoMemoriaTeste(): BancoMemoriaTeste {
       cacaNiquel: repositorioCacaNiquel,
       tigreDaSorte: repositorioTigreDaSorte,
       campoMinado: repositorioCampoMinado,
+      crashFoguete: repositorioCrashFoguete,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
     },

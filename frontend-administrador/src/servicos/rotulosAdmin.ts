@@ -7,10 +7,11 @@ import {
 
 export const ROTULOS_JOGO: Record<TipoJogo, string> = {
   TIGRE_DA_SORTE: 'Tigre da Sorte 3×3',
+  CAMPO_MINADO: 'Campo Minado 5×5',
+  CRASH_FOGUETE: 'Crash Foguete',
   CACA_NIQUEL: 'Caça-Níquel 777',
   ROLETA_EUROPEIA: 'Roleta Europeia',
   DADO_JUSTO: 'Dado Justo',
-  CAMPO_MINADO: 'Campo Minado 5×5',
 };
 
 export const ROTULOS_STATUS_SAQUE: Record<StatusSaque, string> = {

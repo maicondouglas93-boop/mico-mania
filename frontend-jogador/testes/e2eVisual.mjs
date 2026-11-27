@@ -54,16 +54,19 @@ try {
   console.log('1. Lobby visitante + filtros de categoria...');
   await pagina.goto(`${URL_BASE}/`, { waitUntil: 'networkidle' });
   await pagina.waitForSelector('article');
-  assert.equal(await pagina.locator('article').count(), 5);
+  assert.equal(await pagina.locator('article').count(), 6);
 
   await pagina.getByRole('tab', { name: /Slots/i }).click();
   assert.equal(await pagina.locator('article').count(), 2);
 
+  await pagina.getByRole('tab', { name: /Crash & Minas/i }).click();
+  assert.equal(await pagina.locator('article').count(), 2);
+
   await pagina.getByRole('tab', { name: /Mesa/i }).click();
-  assert.equal(await pagina.locator('article').count(), 3);
+  assert.equal(await pagina.locator('article').count(), 2);
 
   await pagina.getByRole('tab', { name: /Todos/i }).click();
-  assert.equal(await pagina.locator('article').count(), 5);
+  assert.equal(await pagina.locator('article').count(), 6);
 
   console.log('2. Login real + toggle de senha + persistência pós-F5...');
   await pagina.goto(`${URL_BASE}/entrar`, { waitUntil: 'networkidle' });
@@ -198,6 +201,39 @@ try {
     path: path.join(DIR_SHOTS, 'e2e-campo-minado.png'),
   });
 
+  console.log('4c. Crash Foguete: voo real contra backend...');
+  await pagina.goto(`${URL_BASE}/jogos/crash`, {
+    waitUntil: 'networkidle',
+  });
+  await pagina.getByRole('button', { name: /Regras e Probabilidades/i }).click();
+  await pagina.waitForSelector('[role="dialog"]');
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForSelector('[role="dialog"]', { state: 'detached' });
+
+  const btnLancarCrash = pagina.locator('form button[type="submit"]');
+  if (await btnLancarCrash.count()) {
+    await pagina.getByRole('button', { name: '1,5×', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Mín', exact: true }).click();
+    const [respIniciarCrash] = await Promise.all([
+      pagina.waitForResponse(
+        (r) =>
+          r.url().includes('/api/jogos/crash/iniciar') &&
+          r.request().method() === 'POST',
+      ),
+      btnLancarCrash.click(),
+    ]);
+    assert.equal(respIniciarCrash.status(), 201);
+  }
+
+  await pagina
+    .locator('[aria-live="polite"]')
+    .getByText(/Cashout em|Foguete explodiu em/i)
+    .waitFor({ timeout: 15000 });
+  await pagina.waitForTimeout(250);
+  await pagina.screenshot({
+    path: path.join(DIR_SHOTS, 'e2e-crash.png'),
+  });
+
   console.log('5. Carteira BRL logada...');
   await pagina.goto(`${URL_BASE}/carteira`, { waitUntil: 'networkidle' });
   await pagina.waitForSelector('h1:has-text("Carteira BRL")');
@@ -208,6 +244,7 @@ try {
   const rotasMatriz = [
     '/',
     '/jogos/tigre-da-sorte',
+    '/jogos/crash',
     '/jogos/campo-minado',
     '/jogos/caca-niquel',
     '/jogos/roleta',
@@ -254,8 +291,47 @@ try {
     }
   }
 
-  // Capturas mobile logada + drawer
+  // Capturas mobile logada + drawer + verificação acima da dobra nos jogos
   await pagina.setViewportSize({ width: 390, height: 844 });
+
+  await pagina.goto(`${URL_BASE}/jogos/campo-minado`, {
+    waitUntil: 'networkidle',
+  });
+  const dobraCampoMinado = await pagina.evaluate(() => {
+    const grid = document.querySelector('[role="grid"]')?.getBoundingClientRect();
+    const btn = document.querySelector('form button[type="submit"]')?.getBoundingClientRect();
+    return {
+      gridBottom: grid ? Math.round(grid.bottom) : 9999,
+      btnBottom: btn ? Math.round(btn.bottom) : 9999,
+    };
+  });
+  assert.ok(
+    dobraCampoMinado.gridBottom <= 844 && dobraCampoMinado.btnBottom <= 844,
+    `Campo Minado fora da primeira tela mobile: gridBottom=${dobraCampoMinado.gridBottom}, btnBottom=${dobraCampoMinado.btnBottom}`,
+  );
+  await pagina.screenshot({
+    path: path.join(DIR_SHOTS, 'e2e-mobile-campo-minado.png'),
+  });
+
+  await pagina.goto(`${URL_BASE}/jogos/crash`, { waitUntil: 'networkidle' });
+  const dobraCrash = await pagina.evaluate(() => {
+    const svg = document
+      .querySelector('svg[aria-label="Gráfico multiplicador Crash Foguete"]')
+      ?.getBoundingClientRect();
+    const btn = document.querySelector('form button[type="submit"]')?.getBoundingClientRect();
+    return {
+      svgBottom: svg ? Math.round(svg.bottom) : 9999,
+      btnBottom: btn ? Math.round(btn.bottom) : 9999,
+    };
+  });
+  assert.ok(
+    dobraCrash.svgBottom <= 844 && dobraCrash.btnBottom <= 844,
+    `Crash fora da primeira tela mobile: svgBottom=${dobraCrash.svgBottom}, btnBottom=${dobraCrash.btnBottom}`,
+  );
+  await pagina.screenshot({
+    path: path.join(DIR_SHOTS, 'e2e-mobile-crash.png'),
+  });
+
   await pagina.goto(`${URL_BASE}/`, { waitUntil: 'networkidle' });
   await pagina.screenshot({
     path: path.join(DIR_SHOTS, 'e2e-mobile-logado.png'),

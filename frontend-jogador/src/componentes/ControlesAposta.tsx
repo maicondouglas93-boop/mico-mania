@@ -61,11 +61,11 @@ export function ControlesAposta({
   }
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div className="space-y-1.5 sm:space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
         <label htmlFor={idInput} className="font-medium text-[#d4cabd]">
           {rotulo}{' '}
-          <span className="text-[#8f8477]">
+          <span className="hidden text-[#8f8477] sm:inline">
             ({formatarBrl(minimo)} a {formatarBrl(maximo)})
           </span>
         </label>
@@ -84,9 +84,9 @@ export function ControlesAposta({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex min-w-[138px] flex-1 items-center sm:flex-initial">
-          <span className="pointer-events-none absolute left-3 font-mono text-xs font-semibold text-[#9e9386]">
+      <div className="flex flex-nowrap items-center gap-1.5 sm:flex-wrap sm:gap-2">
+        <div className="relative flex min-w-0 flex-1 items-center sm:min-w-[138px] sm:flex-initial">
+          <span className="pointer-events-none absolute left-2.5 font-mono text-xs font-semibold text-[#9e9386] sm:left-3">
             R$
           </span>
           <input
@@ -100,7 +100,7 @@ export function ControlesAposta({
             value={valor}
             onChange={(e) => aoMudarValor(e.target.value)}
             className={cn(
-              'tabular-nums w-full rounded-xl border bg-[#0d0b09] py-2.5 pl-9 pr-3 font-mono text-sm text-[#f6f1e9] transition sm:w-36',
+              'tabular-nums w-full rounded-xl border bg-[#0d0b09] py-2 pl-8 pr-2 font-mono text-sm text-[#f6f1e9] transition sm:w-36 sm:py-2.5 sm:pl-9 sm:pr-3',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090807]',
               saldoInsuficiente
                 ? 'border-rose-500/60 focus-visible:border-rose-400'
@@ -109,7 +109,7 @@ export function ControlesAposta({
           />
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl border border-[#2a231e] bg-[#0d0b09] p-1">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-[#2a231e] bg-[#0d0b09] p-1 sm:gap-1">
           {[
             { rotuloBtn: '½', aoClicar: () => aplicarValor((valorNumerico || minimo) / 2) },
             { rotuloBtn: '2×', aoClicar: () => aplicarValor((valorNumerico || minimo) * 2) },
@@ -121,7 +121,7 @@ export function ControlesAposta({
               type="button"
               disabled={desabilitado}
               onClick={acao.aoClicar}
-              className="rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#c9beb0] transition hover:bg-[#1d1814] hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 disabled:opacity-50"
+              className="rounded-lg px-2 py-1.5 font-mono text-[11px] font-semibold text-[#c9beb0] transition hover:bg-[#1d1814] hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 disabled:opacity-50 sm:px-2.5"
             >
               {acao.rotuloBtn}
             </button>
@@ -129,7 +129,7 @@ export function ControlesAposta({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
         {atalhosValidos.map((v) => {
           const selecionado = Number(valor) === v;
           return (
@@ -139,7 +139,7 @@ export function ControlesAposta({
               disabled={desabilitado}
               onClick={() => aplicarValor(v)}
               className={cn(
-                'tabular-nums rounded-lg border px-2.5 py-1.5 font-mono text-xs font-semibold transition',
+                'tabular-nums shrink-0 rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold transition sm:py-1.5',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75',
                 selecionado
                   ? 'border-amber-400 bg-amber-400/20 text-amber-200'

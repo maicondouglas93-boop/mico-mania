@@ -11,6 +11,7 @@ import { criarRepositorioAuditoriaPrisma } from './modelos/auditoriaModelo';
 import { criarRepositorioCacaNiquelPrisma } from './modelos/cacaNiquelModelo';
 import { criarRepositorioCampoMinadoPrisma } from './modelos/campoMinadoModelo';
 import { criarRepositorioCarteiraPrisma } from './modelos/carteiraModelo';
+import { criarRepositorioCrashFoguetePrisma } from './modelos/crashFogueteModelo';
 import { criarRepositorioDadoJustoPrisma } from './modelos/dadoJustoModelo';
 import { criarRepositorioDepositoPrisma } from './modelos/depositoModelo';
 import { criarRepositorioRoletaPrisma } from './modelos/roletaModelo';
@@ -56,9 +57,14 @@ export interface OpcoesAplicativo {
   ];
   sortearGradeTigre?: () => GradeTigre;
   sortearMinasCampoMinado?: (quantidadeMinas: number) => number[];
+  sortearPontoCrash?: (rtpPercentual: number) => number;
+  obterAgoraMsCrash?: () => number;
 }
 
-function resolverRepositorios(repositoriosCustomizados?: RepositoriosApi): RepositoriosApi {
+function resolverRepositorios(
+  repositoriosCustomizados?: RepositoriosApi,
+  obterAgoraMsCrash?: () => number,
+): RepositoriosApi {
   if (repositoriosCustomizados) {
     return repositoriosCustomizados;
   }
@@ -73,6 +79,7 @@ function resolverRepositorios(repositoriosCustomizados?: RepositoriosApi): Repos
     cacaNiquel: criarRepositorioCacaNiquelPrisma(prisma),
     tigreDaSorte: criarRepositorioTigreDaSortePrisma(prisma),
     campoMinado: criarRepositorioCampoMinadoPrisma(prisma),
+    crashFoguete: criarRepositorioCrashFoguetePrisma(prisma, obterAgoraMsCrash),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
     sessao: criarRepositorioSessaoPrisma(prisma),
@@ -120,7 +127,10 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       ? process.env.COOKIE_SEGURO === 'true'
       : ambienteEfetivo === 'production';
   const duracaoSessaoDias = Number(process.env.SESSAO_DURACAO_DIAS) || 30;
-  const repositorios = resolverRepositorios(opcoes.repositorios);
+  const repositorios = resolverRepositorios(
+    opcoes.repositorios,
+    opcoes.obterAgoraMsCrash,
+  );
   const clienteAsaas =
     opcoes.clienteAsaas ??
     criarClienteAsaasHttp({
@@ -201,6 +211,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       sortearRolosCacaNiquel: opcoes.sortearRolosCacaNiquel,
       sortearGradeTigre: opcoes.sortearGradeTigre,
       sortearMinasCampoMinado: opcoes.sortearMinasCampoMinado,
+      sortearPontoCrash: opcoes.sortearPontoCrash,
     }),
   );
 

@@ -191,10 +191,11 @@ export default function PaginaConfiguracoesAdmin() {
       </div>
 
       {/* Cartões com a configuração ativa atual de cada jogo */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {(
           [
             'TIGRE_DA_SORTE',
+            'CRASH_FOGUETE',
             'CAMPO_MINADO',
             'CACA_NIQUEL',
             'ROLETA_EUROPEIA',
@@ -264,6 +265,7 @@ export default function PaginaConfiguracoesAdmin() {
             className="w-full rounded-xl border border-stone-700 bg-[#0b0a0d] px-3 py-2 text-xs text-white"
           >
             <option value="TIGRE_DA_SORTE">Tigre da Sorte 3×3</option>
+            <option value="CRASH_FOGUETE">Crash Foguete</option>
             <option value="CAMPO_MINADO">Campo Minado 5×5</option>
             <option value="CACA_NIQUEL">Caça-Níquel 777</option>
             <option value="ROLETA_EUROPEIA">Roleta Europeia</option>

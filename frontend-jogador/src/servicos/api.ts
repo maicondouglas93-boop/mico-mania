@@ -377,6 +377,70 @@ export interface RodadaCampoMinadoRegistro {
   criadoEm: string;
 }
 
+export type StatusPartidaCrash = 'EM_VOO' | 'CASHOUT' | 'CRASH';
+
+export interface ProbabilidadeAlvoCrash {
+  alvo: number;
+  probabilidadePercentual: number;
+}
+
+export interface RegrasCrashFoguete {
+  jogo: string;
+  nomeExibicao: string;
+  descricaoRegras?: string;
+  taxaCrescimentoPorSeg: number;
+  multiplicadorMinimoSaque: number;
+  multiplicadorMaximo: number;
+  limitesAposta: { minima: number; maxima: number };
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  rng: string;
+  tabelaProbabilidades: ProbabilidadeAlvoCrash[];
+}
+
+export interface PartidaCrashPublica {
+  id: string;
+  usuarioId: string;
+  status: StatusPartidaCrash;
+  valorApostado: number;
+  autoCashout: number | null;
+  pontoCrash: number | null;
+  multiplicadorSaque: number | null;
+  valorPremio: number;
+  multiplicadorServidorAtual: number;
+  sementeVerificacao: string | null;
+  hashRodada: string;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  chaveIdempotencia: string;
+  iniciadoEm: string;
+  encerradaEm: string | null;
+}
+
+export interface RodadaCrashRegistro {
+  id: string;
+  valorApostado: number;
+  multiplicadorAplicado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  entradaAposta: {
+    valorApostado: number;
+    autoCashout: number | null;
+  };
+  resultadoSorteio: {
+    ganhou: boolean;
+    status: Exclude<StatusPartidaCrash, 'EM_VOO'>;
+    pontoCrash: number;
+    multiplicadorSaque: number | null;
+    autoCashout: number | null;
+    hashRodada: string;
+    sementeVerificacao: string;
+  };
+  criadoEm: string;
+}
+
 interface RespostaAutenticacaoPublica {
   token: string;
   usuario: UsuarioPublico;
@@ -843,6 +907,69 @@ export function listarHistoricoCampoMinado(
 ): Promise<ResultadoPaginado<RodadaCampoMinadoRegistro>> {
   return requisitar(
     `/api/jogos/campo-minado/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}
+
+export function obterRegrasCrash(): Promise<RegrasCrashFoguete> {
+  return requisitar('/api/jogos/crash/regras');
+}
+
+export function obterPartidaAtivaCrash(token: string): Promise<{
+  partida: PartidaCrashPublica | null;
+  rodada: RodadaCrashRegistro | null;
+  saldo: ResumoSaldo;
+  servidorAgoraIso: string;
+}> {
+  return requisitar('/api/jogos/crash/ativa', { token });
+}
+
+export function iniciarCrash(
+  token: string,
+  dados: {
+    valorApostado: number;
+    autoCashout?: number | null;
+    chaveIdempotencia?: string;
+  },
+): Promise<{
+  partida: PartidaCrashPublica;
+  rodada: RodadaCrashRegistro | null;
+  saldo: ResumoSaldo;
+  servidorAgoraIso: string;
+  idempotente?: boolean;
+}> {
+  return requisitar('/api/jogos/crash/iniciar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function sacarCrash(
+  token: string,
+  dados: {
+    partidaId?: string;
+  } = {},
+): Promise<{
+  partida: PartidaCrashPublica;
+  rodada: RodadaCrashRegistro | null;
+  saldo: ResumoSaldo;
+  servidorAgoraIso: string;
+}> {
+  return requisitar('/api/jogos/crash/sacar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoCrash(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaCrashRegistro>> {
+  return requisitar(
+    `/api/jogos/crash/historico?pagina=${pagina}&limite=${limite}`,
     { token },
   );
 }

@@ -23,7 +23,8 @@ export type TipoJogoSistema =
   | 'DADO_JUSTO'
   | 'CACA_NIQUEL'
   | 'TIGRE_DA_SORTE'
-  | 'CAMPO_MINADO';
+  | 'CAMPO_MINADO'
+  | 'CRASH_FOGUETE';
 
 export interface ConfiguracaoJogoRegistro {
   id: string;

@@ -42,8 +42,18 @@ enum TipoJogo {
   CACA_NIQUEL
   TIGRE_DA_SORTE
   CAMPO_MINADO
+  CRASH_FOGUETE
 
   @@map("tipos_jogo")
+}
+
+/// Ciclo de vida de uma partida do Crash Foguete.
+enum StatusPartidaCrash {
+  EM_VOO
+  CASHOUT
+  CRASH
+
+  @@map("status_partida_crash")
 }
 
 /// Ciclo de vida de uma partida progressiva do Campo Minado (Mines 5x5).
@@ -113,6 +123,7 @@ model Usuario {
   saquesAvaliados      SolicitacaoSaque[] @relation("SaquesAvaliados")
   rodadasJogo          RodadaJogo[]
   partidasCampoMinado  PartidaCampoMinado[]
+  partidasCrash        PartidaCrash[]
   depositosPix         DepositoPix[]
 
   sessoes SessaoAutenticacao[]
@@ -289,4 +300,30 @@ model PartidaCampoMinado {
   @@index([usuarioId, status])
   @@index([usuarioId, criadoEm])
   @@map("partidas_campo_minado")
+}
+
+/// Partida persistida do Crash Foguete com compromisso SHA-256 pré-voo.
+model PartidaCrash {
+  id                   String             @id @default(uuid())
+  usuarioId            String             @map("usuario_id")
+  status               StatusPartidaCrash @default(EM_VOO)
+  valorApostado        Decimal            @map("valor_apostado") @db.Decimal(18, 2)
+  autoCashout          Decimal?           @map("auto_cashout") @db.Decimal(10, 4)
+  pontoCrash           Decimal            @map("ponto_crash") @db.Decimal(10, 4)
+  multiplicadorSaque   Decimal?           @map("multiplicador_saque") @db.Decimal(10, 4)
+  valorPremio          Decimal            @default(0.00) @map("valor_premio") @db.Decimal(18, 2)
+  sementeVerificacao   String             @map("semente_verificacao")
+  hashRodada           String             @map("hash_rodada")
+  rtpTeoricoPercentual Decimal            @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  margemCasaPercentual Decimal            @map("margem_casa_percentual") @db.Decimal(7, 4)
+  chaveIdempotencia    String             @unique @map("chave_idempotencia")
+  rodadaJogoId         String?            @unique @map("rodada_jogo_id")
+  iniciadoEm           DateTime           @default(now()) @map("iniciado_em")
+  encerradaEm          DateTime?          @map("encerrada_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, status])
+  @@index([usuarioId, iniciadoEm])
+  @@map("partidas_crash")
 }

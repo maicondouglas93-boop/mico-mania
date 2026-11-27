@@ -164,6 +164,7 @@ export default function PaginaRodadasAdmin() {
         >
           <option value="TODOS">Todas as modalidades</option>
           <option value="TIGRE_DA_SORTE">Tigre da Sorte 3×3</option>
+          <option value="CRASH_FOGUETE">Crash Foguete</option>
           <option value="CAMPO_MINADO">Campo Minado 5×5</option>
           <option value="CACA_NIQUEL">Caça-Níquel 777</option>
           <option value="ROLETA_EUROPEIA">Roleta Europeia</option>

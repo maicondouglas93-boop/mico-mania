@@ -6,6 +6,7 @@ import { ConfiguracaoJogoRegistro } from '../src/modelos/auditoriaModelo';
 import { ClienteAsaas } from '../src/servicos/asaasCliente';
 import { obterRegrasCacaNiquel } from '../src/utilitarios/cacaNiquel';
 import { obterRegrasCampoMinado } from '../src/utilitarios/campoMinado';
+import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { paraCentavos } from '../src/utilitarios/moeda';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
@@ -177,6 +178,22 @@ async function iniciarServidorMemoria(): Promise<void> {
       apostaMinimaCentavos: Math.round(regrasCampoMinado.limitesAposta.minima * 100),
       apostaMaximaCentavos: Math.round(regrasCampoMinado.limitesAposta.maxima * 100),
       parametros: regrasCampoMinado as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('CRASH_FOGUETE')) {
+    const regrasCrash = obterRegrasCrashFoguete();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'CRASH_FOGUETE',
+      nomeExibicao: regrasCrash.nomeExibicao,
+      descricaoRegras: regrasCrash.descricaoRegras,
+      rtpTeoricoPercentual: regrasCrash.rtpTeoricoPercentual,
+      margemCasaPercentual: regrasCrash.margemCasaPercentual,
+      apostaMinimaCentavos: Math.round(regrasCrash.limitesAposta.minima * 100),
+      apostaMaximaCentavos: Math.round(regrasCrash.limitesAposta.maxima * 100),
+      parametros: regrasCrash as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });

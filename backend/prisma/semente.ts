@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { obterRegrasCacaNiquel } from '../src/utilitarios/cacaNiquel';
 import { obterRegrasCampoMinado } from '../src/utilitarios/campoMinado';
+import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
@@ -185,8 +186,32 @@ async function executarSemente(): Promise<void> {
       },
     });
 
+    const regrasCrash = obterRegrasCrashFoguete();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'CRASH_FOGUETE',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'CRASH_FOGUETE',
+        versao: 1,
+        nomeExibicao: regrasCrash.nomeExibicao,
+        descricaoRegras: regrasCrash.descricaoRegras,
+        rtpTeoricoPercentual: regrasCrash.rtpTeoricoPercentual.toFixed(4),
+        margemCasaPercentual: regrasCrash.margemCasaPercentual.toFixed(4),
+        apostaMinima: regrasCrash.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasCrash.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasCrash as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
     console.info(
-      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE e CAMPO_MINADO).',
+      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO e CRASH_FOGUETE).',
     );
   } finally {
     await prisma.$disconnect();
