@@ -4,8 +4,8 @@ import React, { useId } from 'react';
 import { cn } from '@/utilitarios/cn';
 
 const CLASSE_BASE_CONTROLE =
-  'w-full rounded-xl border bg-[#0d0b09] text-sm text-[#f6f1e9] placeholder:text-[#7c7267] transition ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090807] ' +
+  'w-full rounded-xl border bg-[#121713] text-sm text-white placeholder:text-white/40 transition ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#01DA7F]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#162229] ' +
   'disabled:cursor-not-allowed disabled:opacity-50';
 
 export interface PropsCampoEntrada

@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Copy,
+  Gift,
   QrCode,
   ReceiptText,
   RefreshCw,
@@ -418,6 +419,34 @@ export default function PaginaCarteira() {
           </p>
         </Cartao>
       </div>
+
+      {/* Banner Indique e Ganhe */}
+      <Cartao
+        variante="padrao"
+        preenchimento="sm"
+        className="flex flex-wrap items-center justify-between gap-3 border-amber-400/30 bg-gradient-to-r from-[#1a140e] via-[#14100d] to-[#120f0d]"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/10 text-amber-300">
+            <Gift className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="font-[family-name:var(--font-display)] text-sm font-bold text-[#f6f1e9]">
+              Indique amigos e ganhe bônus em saldo real
+            </p>
+            <p className="text-xs text-[#9e9386]">
+              Copie seu código exclusivo e acompanhe os créditos no painel de indicações.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/indicacoes"
+          onClick={() => tocarCliqueBotao()}
+          className={classesBotao({ variante: 'primario', tamanho: 'sm' })}
+        >
+          Ver meu link
+        </Link>
+      </Cartao>
 
       {erro && <Alerta variante="erro">{erro}</Alerta>}
       {mensagem && <Alerta variante="sucesso">{mensagem}</Alerta>}

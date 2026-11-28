@@ -25,10 +25,41 @@ export interface UsuarioPublico {
   dataNascimento: string | null;
   papel: 'JOGADOR' | 'ADMINISTRADOR';
   ativo: boolean;
+  codigoIndicacao?: string;
   saldoDisponivel: number;
   saldoBloqueado: number;
   moeda: 'BRL';
   criadoEm: string;
+}
+
+export type GatilhoBonusIndicacao = 'PRIMEIRO_DEPOSITO' | 'CADASTRO';
+export type StatusIndicacao = 'PENDENTE' | 'CREDITADO' | 'CANCELADO';
+
+export interface ConfiguracaoIndicacaoPublica {
+  ativa: boolean;
+  valorBonusIndicador: number;
+  valorBonusIndicado: number;
+  depositoMinimo: number;
+  gatilho: GatilhoBonusIndicacao;
+}
+
+export interface ItemIndicacaoJogador {
+  id: string;
+  nomeIndicado: string;
+  status: StatusIndicacao;
+  valorBonusRecebido: number;
+  criadoEm: string;
+  creditadoEm: string | null;
+}
+
+export interface ResumoIndicacoesUsuario {
+  codigoIndicacao: string;
+  configuracao: ConfiguracaoIndicacaoPublica;
+  totalIndicados: number;
+  indicadosCreditados: number;
+  indicadosPendentes: number;
+  totalBonusRecebido: number;
+  indicacoes: ItemIndicacaoJogador[];
 }
 
 export interface ResumoSaldo {
@@ -601,11 +632,24 @@ export function cadastrarUsuario(dados: {
   cpf: string;
   dataNascimento: string;
   senha: string;
+  codigoIndicacao?: string;
 }): Promise<{ token: string; usuario: UsuarioPublico }> {
   return requisitar('/api/autenticacao/cadastro', {
     metodo: 'POST',
     corpo: dados,
   });
+}
+
+export function obterConfiguracaoIndicacaoPublica(): Promise<{
+  configuracao: ConfiguracaoIndicacaoPublica;
+}> {
+  return requisitar('/api/indicacoes/configuracao');
+}
+
+export function obterMeuResumoIndicacoes(
+  token: string,
+): Promise<ResumoIndicacoesUsuario> {
+  return requisitar('/api/indicacoes/meu-resumo', { token });
 }
 
 export function entrarUsuario(dados: {
@@ -970,6 +1014,86 @@ export function listarHistoricoCrash(
 ): Promise<ResultadoPaginado<RodadaCrashRegistro>> {
   return requisitar(
     `/api/jogos/crash/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}
+
+export type LinhasPlinko = 8 | 12 | 16;
+export type RiscoPlinko = 'BAIXO' | 'MEDIO' | 'ALTO';
+export type PassoPlinko = 'E' | 'D';
+
+export interface RegrasPlinko {
+  jogo: string;
+  nomeExibicao: string;
+  descricaoRegras: string;
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+    moeda: 'BRL';
+  };
+  linhasPermitidas: LinhasPlinko[];
+  riscosPermitidos: RiscoPlinko[];
+  tabelas: Record<
+    string,
+    Record<
+      RiscoPlinko,
+      {
+        multiplicadores: number[];
+      }
+    >
+  >;
+}
+
+export interface RodadaPlinkoRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'PLINKO';
+  linhas: LinhasPlinko;
+  risco: RiscoPlinko;
+  caminho: PassoPlinko[];
+  indiceSlot: number;
+  multiplicadorAplicado: number;
+  valorApostado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  ganhou: boolean;
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoRodadaPlinko {
+  rodada: RodadaPlinkoRegistro;
+  saldo: ResumoSaldo;
+  idempotente: boolean;
+}
+
+export function obterRegrasPlinko(): Promise<RegrasPlinko> {
+  return requisitar('/api/jogos/plinko/regras');
+}
+
+export function apostarPlinko(
+  token: string,
+  entrada: {
+    linhas: LinhasPlinko;
+    risco: RiscoPlinko;
+    valorApostado: number;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoRodadaPlinko> {
+  return requisitar('/api/jogos/plinko/apostar', {
+    metodo: 'POST',
+    token,
+    corpo: entrada,
+  });
+}
+
+export function listarHistoricoPlinko(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaPlinkoRegistro>> {
+  return requisitar(
+    `/api/jogos/plinko/historico?pagina=${pagina}&limite=${limite}`,
     { token },
   );
 }

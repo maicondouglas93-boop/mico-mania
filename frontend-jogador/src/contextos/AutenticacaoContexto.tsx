@@ -43,6 +43,7 @@ interface DadosCadastro {
   cpf: string;
   dataNascimento: string;
   senha: string;
+  codigoIndicacao?: string;
 }
 
 interface ContextoAutenticacaoValor {

@@ -4,9 +4,11 @@ import { obterRegrasCacaNiquel } from '../src/utilitarios/cacaNiquel';
 import { obterRegrasCampoMinado } from '../src/utilitarios/campoMinado';
 import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
+import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
 import { obterRegrasTigreDaSorte } from '../src/utilitarios/tigreDaSorte';
+import { gerarCodigoIndicacao } from '../src/utilitarios/indicacao';
 import { normalizarCpf, validarCpf } from '../src/utilitarios/validacoesBrasil';
 
 dotenv.config({ quiet: true });
@@ -53,6 +55,7 @@ async function executarSemente(): Promise<void> {
           senhaHash,
           papel: 'ADMINISTRADOR',
           ativo: true,
+          codigoIndicacao: gerarCodigoIndicacao(),
           saldoDisponivel: '0.00',
           saldoBloqueado: '0.00',
         },
@@ -210,8 +213,46 @@ async function executarSemente(): Promise<void> {
       },
     });
 
+    const regrasPlinko = obterRegrasPlinko();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'PLINKO',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'PLINKO',
+        versao: 1,
+        nomeExibicao: regrasPlinko.nomeExibicao,
+        descricaoRegras: regrasPlinko.descricaoRegras,
+        rtpTeoricoPercentual: regrasPlinko.rtpTeoricoAlvoPercentual.toFixed(4),
+        margemCasaPercentual: regrasPlinko.margemCasaAlvoPercentual.toFixed(4),
+        apostaMinima: regrasPlinko.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasPlinko.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasPlinko as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    await prisma.configuracaoIndicacao.upsert({
+      where: { id: 'padrao' },
+      update: {},
+      create: {
+        id: 'padrao',
+        ativa: true,
+        valorBonusIndicador: '10.00',
+        valorBonusIndicado: '0.00',
+        depositoMinimo: '20.00',
+        gatilho: 'PRIMEIRO_DEPOSITO',
+        atualizadoPorId: administrador.id,
+      },
+    });
+
     console.info(
-      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO e CRASH_FOGUETE).',
+      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO, CRASH_FOGUETE e PLINKO).',
     );
   } finally {
     await prisma.$disconnect();

@@ -43,6 +43,7 @@ enum TipoJogo {
   TIGRE_DA_SORTE
   CAMPO_MINADO
   CRASH_FOGUETE
+  PLINKO
 
   @@map("tipos_jogo")
 }
@@ -99,6 +100,23 @@ enum StatusDepositoPix {
   @@map("status_deposito_pix")
 }
 
+/// Gatilho que libera o crédito automático do bônus de indicação.
+enum GatilhoBonusIndicacao {
+  PRIMEIRO_DEPOSITO
+  CADASTRO
+
+  @@map("gatilhos_bonus_indicacao")
+}
+
+/// Ciclo de vida de uma indicação entre usuários.
+enum StatusIndicacao {
+  PENDENTE
+  CREDITADO
+  CANCELADO
+
+  @@map("status_indicacao")
+}
+
 /// Usuário da plataforma (jogador ou administrador).
 model Usuario {
   id               String       @id @default(uuid())
@@ -110,12 +128,20 @@ model Usuario {
   papel            PapelUsuario @default(JOGADOR)
   ativo            Boolean      @default(true)
   asaasClienteId   String?      @unique @map("asaas_cliente_id")
+  codigoIndicacao  String       @unique @map("codigo_indicacao")
+  indicadoPorId    String?      @map("indicado_por_id")
   // Saldo livre para apostas e solicitação de saques (em BRL), atualizado atomicamente com o ledger.
   saldoDisponivel  Decimal      @default(0.00) @map("saldo_disponivel") @db.Decimal(18, 2)
   // Saldo reservado para saques em processamento/aprovação (em BRL).
   saldoBloqueado   Decimal      @default(0.00) @map("saldo_bloqueado") @db.Decimal(18, 2)
   criadoEm         DateTime     @default(now()) @map("criado_em")
   atualizadoEm     DateTime     @updatedAt @map("atualizado_em")
+
+  indicadoPor          Usuario?                     @relation("IndicadorIndicados", fields: [indicadoPorId], references: [id], onDelete: SetNull)
+  indicados            Usuario[]                    @relation("IndicadorIndicados")
+  indicacoesFeitas     Indicacao[]                  @relation("IndicacoesFeitas")
+  indicacaoRecebida    Indicacao?                   @relation("IndicacaoRecebida")
+  configuracoesIndicacaoAtualizadas ConfiguracaoIndicacao[]
 
   lancamentosLedger    LancamentoLedger[]
   configuracoesCriadas ConfiguracaoMatematicaJogo[]
@@ -128,6 +154,7 @@ model Usuario {
 
   sessoes SessaoAutenticacao[]
 
+  @@index([indicadoPorId])
   @@map("usuarios")
 }
 
@@ -326,4 +353,44 @@ model PartidaCrash {
   @@index([usuarioId, status])
   @@index([usuarioId, iniciadoEm])
   @@map("partidas_crash")
+}
+
+/// Configuração global do programa de bônus por indicação (administrável no painel).
+model ConfiguracaoIndicacao {
+  id                  String                @id @default("padrao")
+  ativa               Boolean               @default(true)
+  valorBonusIndicador Decimal               @default(10.00) @map("valor_bonus_indicador") @db.Decimal(18, 2)
+  valorBonusIndicado  Decimal               @default(0.00) @map("valor_bonus_indicado") @db.Decimal(18, 2)
+  depositoMinimo      Decimal               @default(20.00) @map("deposito_minimo") @db.Decimal(18, 2)
+  gatilho             GatilhoBonusIndicacao @default(PRIMEIRO_DEPOSITO)
+  atualizadoPorId     String?               @map("atualizado_por_id")
+  criadoEm            DateTime              @default(now()) @map("criado_em")
+  atualizadoEm        DateTime              @updatedAt @map("atualizado_em")
+
+  atualizadoPor Usuario? @relation(fields: [atualizadoPorId], references: [id], onDelete: SetNull)
+
+  @@map("configuracoes_indicacao")
+}
+
+/// Registro auditado de indicação entre usuários e respectivo crédito de bônus.
+model Indicacao {
+  id                     String                 @id @default(uuid())
+  indicadorId            String                 @map("indicador_id")
+  indicadoId             String                 @unique @map("indicado_id")
+  codigoUtilizado        String                 @map("codigo_utilizado")
+  status                 StatusIndicacao        @default(PENDENTE)
+  gatilhoAplicado        GatilhoBonusIndicacao? @map("gatilho_aplicado")
+  valorBonusIndicador    Decimal                @default(0.00) @map("valor_bonus_indicador") @db.Decimal(18, 2)
+  valorBonusIndicado     Decimal                @default(0.00) @map("valor_bonus_indicado") @db.Decimal(18, 2)
+  depositoQualificadorId String?                @map("deposito_qualificador_id")
+  creditadoEm            DateTime?              @map("creditado_em")
+  criadoEm               DateTime               @default(now()) @map("criado_em")
+  atualizadoEm           DateTime               @updatedAt @map("atualizado_em")
+
+  indicador Usuario @relation("IndicacoesFeitas", fields: [indicadorId], references: [id], onDelete: Restrict)
+  indicado  Usuario @relation("IndicacaoRecebida", fields: [indicadoId], references: [id], onDelete: Restrict)
+
+  @@index([indicadorId, criadoEm])
+  @@index([status, criadoEm])
+  @@map("indicacoes")
 }

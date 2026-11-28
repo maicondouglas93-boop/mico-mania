@@ -1,14 +1,17 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, RotateCcw, Save } from 'lucide-react';
+import { Gift, RefreshCw, RotateCcw, Save } from 'lucide-react';
 import { useAutenticacaoAdmin } from '@/contextos/AutenticacaoAdminContexto';
 import {
   ativarConfiguracaoJogoAdmin,
+  ConfiguracaoIndicacaoAdmin,
   ConfiguracaoMatematicaJogo,
   criarConfiguracaoJogoAdmin,
   ErroApiAdmin,
   listarConfiguracoesJogosAdmin,
+  obterConfiguracaoIndicacaoAdmin,
   TipoJogo,
 } from '@/servicos/apiAdmin';
 import { formatarBrl, formatarDataHora } from '@/servicos/formatacao';
@@ -39,6 +42,8 @@ export default function PaginaConfiguracoesAdmin() {
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [configIndicacao, setConfigIndicacao] =
+    useState<ConfiguracaoIndicacaoAdmin | null>(null);
 
   const rtpNumerico = normalizarNumeroDecimal(rtp);
   const rtpValido = Number.isFinite(rtpNumerico) && rtpNumerico >= 1 && rtpNumerico <= 100;
@@ -74,8 +79,14 @@ export default function PaginaConfiguracoesAdmin() {
     if (!token) return;
     setCarregando(true);
     try {
-      const resp = await listarConfiguracoesJogosAdmin(token);
+      const [resp, respInd] = await Promise.all([
+        listarConfiguracoesJogosAdmin(token),
+        obterConfiguracaoIndicacaoAdmin(token).catch(() => null),
+      ]);
       setConfiguracoes(resp.itens);
+      if (respInd) {
+        setConfigIndicacao(respInd.configuracao);
+      }
       preencherFormularioComAtiva(tipoJogo, resp.itens);
     } catch (err) {
       setErro(
@@ -190,12 +201,56 @@ export default function PaginaConfiguracoesAdmin() {
         </button>
       </div>
 
+      {/* Resumo Bônus por Indicação */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/25 bg-[#141218] p-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
+            <Gift className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold text-white">
+                Bônus por Indicação
+              </span>
+              {configIndicacao && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    configIndicacao.ativa
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-stone-800 text-stone-400'
+                  }`}
+                >
+                  {configIndicacao.ativa ? 'ATIVO' : 'PAUSADO'}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-stone-400">
+              {configIndicacao
+                ? `Indicador: ${formatarBrl(configIndicacao.valorBonusIndicador)} • Indicado: ${formatarBrl(configIndicacao.valorBonusIndicado)} • Gatilho: ${
+                    configIndicacao.gatilho === 'CADASTRO'
+                      ? 'No cadastro'
+                      : `1º depósito Pix (${formatarBrl(configIndicacao.depositoMinimo)}+)`
+                  }`
+                : 'Configure valores e regra de liberação para novos convites.'}
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href="/indicacoes"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3.5 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-400 hover:text-stone-950"
+        >
+          Configurar Bônus por Indicação →
+        </Link>
+      </div>
+
       {/* Cartões com a configuração ativa atual de cada jogo */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {(
           [
             'TIGRE_DA_SORTE',
             'CRASH_FOGUETE',
+            'PLINKO',
             'CAMPO_MINADO',
             'CACA_NIQUEL',
             'ROLETA_EUROPEIA',
@@ -266,6 +321,7 @@ export default function PaginaConfiguracoesAdmin() {
           >
             <option value="TIGRE_DA_SORTE">Tigre da Sorte 3×3</option>
             <option value="CRASH_FOGUETE">Crash Foguete</option>
+            <option value="PLINKO">Plinko Mico</option>
             <option value="CAMPO_MINADO">Campo Minado 5×5</option>
             <option value="CACA_NIQUEL">Caça-Níquel 777</option>
             <option value="ROLETA_EUROPEIA">Roleta Europeia</option>

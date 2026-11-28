@@ -35,7 +35,6 @@ import {
   formatarBrl,
   formatarDataHora,
   formatarMultiplicador,
-  formatarPercentual,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import {
@@ -233,12 +232,6 @@ export default function PaginaDadoJusto() {
               {regras?.nomeExibicao || 'Dado Justo'}
             </h1>
           </div>
-          <Badge variante="positivo" className="shrink-0 font-mono">
-            RTP{' '}
-            {regras
-              ? formatarPercentual(regras.rtpTeoricoAlvoPercentual, 2)
-              : '98,00%'}
-          </Badge>
         </div>
 
         <Link
@@ -266,14 +259,7 @@ export default function PaginaDadoJusto() {
                 <Esqueleto className="mt-1.5 h-4 w-56" />
               ) : (
                 <p className="text-xs text-[#9e9386]">
-                  Faixa 0.00 a 99.99 • RTP Alvo{' '}
-                  {regras
-                    ? formatarPercentual(regras.rtpTeoricoAlvoPercentual, 2)
-                    : '98,00%'}{' '}
-                  • Margem{' '}
-                  {regras
-                    ? formatarPercentual(regras.margemCasaAlvoPercentual, 2)
-                    : '2,00%'}
+                  Faixa de 0.00 a 99.99 • Escolha abaixo ou acima do alvo
                 </p>
               )}
             </div>
@@ -368,18 +354,18 @@ export default function PaginaDadoJusto() {
               </div>
               <div className="border-x border-[#241e19]">
                 <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
-                  Chance
-                </span>
-                <span className="tabular-nums font-mono text-sm font-bold text-emerald-400 sm:text-base">
-                  {formatarPercentual(probabilidadePercentual, 0)}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
                   Multiplicador
                 </span>
                 <span className="tabular-nums font-mono text-sm font-bold text-amber-300 sm:text-base">
                   {formatarMultiplicador(multiplicadorEstimado)}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
+                  Retorno
+                </span>
+                <span className="tabular-nums font-mono text-sm font-bold text-emerald-400 sm:text-base">
+                  {formatarBrl(retornoEstimado)}
                 </span>
               </div>
             </div>
@@ -548,8 +534,7 @@ export default function PaginaDadoJusto() {
           </div>
 
           <Alerta variante="info" className="mt-6">
-            Sorteio auditado com 10.000 combinações equiprováveis de 0.00 a
-            99.99.
+            Sorteio auditado de 0.00 a 99.99 com pagamento instantâneo em BRL.
           </Alerta>
         </Cartao>
       </div>

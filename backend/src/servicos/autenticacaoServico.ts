@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { ErroAplicacao } from '../intermediarios/tratadorErros';
+import type { RepositorioIndicacao } from '../modelos/indicacaoModelo';
 import type { RepositorioSessao } from '../modelos/sessaoModelo';
 import {
   paraUsuarioPublico,
@@ -7,6 +8,7 @@ import {
   UsuarioPublico,
   UsuarioRegistro,
 } from '../modelos/usuarioModelo';
+import { normalizarCodigoIndicacao } from '../utilitarios/indicacao';
 import { assinarTokenAcesso } from '../utilitarios/jwt';
 import { gerarHashSenha, verificarSenha } from '../utilitarios/senha';
 import {
@@ -18,6 +20,7 @@ import {
 export interface DependenciasAutenticacaoServico {
   repositorioUsuario: RepositorioUsuario;
   repositorioSessao: RepositorioSessao;
+  repositorioIndicacao?: RepositorioIndicacao;
   jwtSecret: string;
   jwtExpiracao: string;
   /** Validade (deslizante) da sessão persistente em dias. Padrão: 30. */
@@ -30,6 +33,7 @@ export interface EntradaCadastro {
   cpf: string;
   dataNascimento: string;
   senha: string;
+  codigoIndicacao?: string;
 }
 
 export interface EntradaLogin {
@@ -85,7 +89,13 @@ function erroSessaoInvalida(): ErroAplicacao {
 export function criarAutenticacaoServico(
   dependencias: DependenciasAutenticacaoServico,
 ): AutenticacaoServico {
-  const { repositorioUsuario, repositorioSessao, jwtSecret, jwtExpiracao } = dependencias;
+  const {
+    repositorioUsuario,
+    repositorioSessao,
+    repositorioIndicacao,
+    jwtSecret,
+    jwtExpiracao,
+  } = dependencias;
   const duracaoSessaoMs = (dependencias.duracaoSessaoDias ?? 30) * 24 * 60 * 60 * 1000;
 
   async function abrirSessao(
@@ -162,14 +172,46 @@ export function criarAutenticacaoServico(
 
       const senhaHash = await gerarHashSenha(entrada.senha);
 
-      const usuario = await repositorioUsuario.criar({
+      let indicador: UsuarioRegistro | null = null;
+      const codigoInformado = entrada.codigoIndicacao?.trim();
+      if (codigoInformado) {
+        const codigoNormalizado = normalizarCodigoIndicacao(codigoInformado);
+        indicador = await repositorioUsuario.buscarPorCodigoIndicacao(codigoNormalizado);
+        if (!indicador || !indicador.ativo) {
+          throw new ErroAplicacao(
+            'Código de indicação inválido ou inexistente.',
+            400,
+            'CODIGO_INDICACAO_INVALIDO',
+          );
+        }
+      }
+
+      let usuario = await repositorioUsuario.criar({
         nomeCompleto: entrada.nomeCompleto.trim(),
         email: emailNormalizado,
         cpf: cpfLimpo,
         dataNascimento,
         senhaHash,
         papel: 'JOGADOR',
+        indicadoPorId: indicador?.id ?? null,
       });
+
+      if (indicador && repositorioIndicacao) {
+        await repositorioIndicacao.registrarIndicacao({
+          indicadorId: indicador.id,
+          indicadoId: usuario.id,
+          codigoUtilizado: indicador.codigoIndicacao,
+        });
+
+        const liquidacao = await repositorioIndicacao.liquidarIndicacaoSeElegivel({
+          indicadoId: usuario.id,
+          gatilho: 'CADASTRO',
+        });
+
+        if (liquidacao.liquidada) {
+          usuario = (await repositorioUsuario.buscarPorId(usuario.id)) ?? usuario;
+        }
+      }
 
       return semIdSessao(await abrirSessao(usuario, meta));
     },

@@ -36,7 +36,6 @@ import {
   formatarBrl,
   formatarDataHora,
   formatarMultiplicador,
-  formatarPercentual,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import {
@@ -375,14 +374,7 @@ export default function PaginaCacaNiquel() {
                 <Esqueleto className="mt-1.5 h-4 w-56" />
               ) : (
                 <p className="text-xs text-[#9e9386]">
-                  3 rolos de 20 posições • RTP Exato{' '}
-                  {regras
-                    ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
-                    : '97,05%'}{' '}
-                  • Margem{' '}
-                  {regras
-                    ? formatarPercentual(regras.margemCasaPercentual, 2)
-                    : '2,95%'}
+                  3 rolos clássicos • Jackpot no Trio 777
                 </p>
               )}
             </div>
@@ -443,7 +435,7 @@ export default function PaginaCacaNiquel() {
                     QUASE LÁ...
                   </strong>
                 ) : (
-                  '8.000 comb.'
+                  '3 rolos'
                 )}
               </span>
             </div>
@@ -578,8 +570,8 @@ export default function PaginaCacaNiquel() {
           </form>
 
           <Alerta variante="info">
-            Sorteio auditado com 3 rolos independentes de 20 posições e
-            distribuição transparente.
+            Sorteio auditado com 3 rolos independentes e pagamento instantâneo em
+            BRL.
           </Alerta>
         </div>
 
@@ -596,29 +588,20 @@ export default function PaginaCacaNiquel() {
                   <Esqueleto className="mt-1.5 h-3.5 w-44" />
                 ) : (
                   <DescricaoCartao>
-                    RTP Teórico:{' '}
-                    <span className="font-mono text-emerald-400">
-                      {regras
-                        ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
-                        : '97,05%'}
-                    </span>{' '}
-                    • Retorno total sobre o valor apostado
+                    Retorno total sobre o valor apostado
                   </DescricaoCartao>
                 )}
               </div>
             </CabecalhoCartao>
 
             {carregandoRegras ? (
-              <EsqueletoTabela linhas={6} colunas={3} />
+              <EsqueletoTabela linhas={6} colunas={2} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#26201b] text-[#9e9386]">
                       <th className="py-2 pr-2 font-medium">Combinação</th>
-                      <th className="py-2 pr-2 text-right font-medium">
-                        Chance
-                      </th>
                       <th className="py-2 text-right font-medium">Pago</th>
                     </tr>
                   </thead>
@@ -635,9 +618,6 @@ export default function PaginaCacaNiquel() {
                         >
                           <td className="py-2.5 pr-2 font-medium text-[#f6f1e9]">
                             {item.descricao}
-                          </td>
-                          <td className="tabular-nums py-2.5 pr-2 text-right font-mono text-[#9e9386]">
-                            {formatarPercentual(item.probabilidadePercentual, 2)}
                           </td>
                           <td className="tabular-nums py-2.5 text-right font-mono font-bold text-amber-300">
                             {formatarMultiplicador(

@@ -14,6 +14,8 @@ import { criarRepositorioCarteiraPrisma } from './modelos/carteiraModelo';
 import { criarRepositorioCrashFoguetePrisma } from './modelos/crashFogueteModelo';
 import { criarRepositorioDadoJustoPrisma } from './modelos/dadoJustoModelo';
 import { criarRepositorioDepositoPrisma } from './modelos/depositoModelo';
+import { criarRepositorioIndicacaoPrisma } from './modelos/indicacaoModelo';
+import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
 import { criarRepositorioRoletaPrisma } from './modelos/roletaModelo';
 import { criarRepositorioSaquePrisma } from './modelos/saqueModelo';
 import { ModoOperacao } from './modelos/saudeModelo';
@@ -58,6 +60,7 @@ export interface OpcoesAplicativo {
   sortearGradeTigre?: () => GradeTigre;
   sortearMinasCampoMinado?: (quantidadeMinas: number) => number[];
   sortearPontoCrash?: (rtpPercentual: number) => number;
+  sortearCaminhoPlinko?: (linhas: 8 | 12 | 16) => ('E' | 'D')[];
   obterAgoraMsCrash?: () => number;
 }
 
@@ -80,8 +83,10 @@ function resolverRepositorios(
     tigreDaSorte: criarRepositorioTigreDaSortePrisma(prisma),
     campoMinado: criarRepositorioCampoMinadoPrisma(prisma),
     crashFoguete: criarRepositorioCrashFoguetePrisma(prisma, obterAgoraMsCrash),
+    plinko: criarRepositorioPlinkoPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
+    indicacao: criarRepositorioIndicacaoPrisma(prisma),
     sessao: criarRepositorioSessaoPrisma(prisma),
   };
 }
@@ -212,6 +217,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       sortearGradeTigre: opcoes.sortearGradeTigre,
       sortearMinasCampoMinado: opcoes.sortearMinasCampoMinado,
       sortearPontoCrash: opcoes.sortearPontoCrash,
+      sortearCaminhoPlinko: opcoes.sortearCaminhoPlinko,
     }),
   );
 

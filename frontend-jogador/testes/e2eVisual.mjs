@@ -205,7 +205,7 @@ try {
   await pagina.goto(`${URL_BASE}/jogos/crash`, {
     waitUntil: 'networkidle',
   });
-  await pagina.getByRole('button', { name: /Regras e Probabilidades/i }).click();
+  await pagina.getByRole('button', { name: /Regras do Jogo/i }).click();
   await pagina.waitForSelector('[role="dialog"]');
   await pagina.keyboard.press('Escape');
   await pagina.waitForSelector('[role="dialog"]', { state: 'detached' });
@@ -286,6 +286,15 @@ try {
         assert.ok(
           medidas.folgaHeader >= 4,
           `Colisão no header em ${rota} (${vp.nome}): folga=${medidas.folgaHeader}`,
+        );
+      }
+      if (vp.nome === 'desktop-1440' && rota !== '/carteira') {
+        const textoPagina = await pagina.evaluate(
+          () => document.body.innerText,
+        );
+        assert.ok(
+          !/\bRTP\b|probabilidade/i.test(textoPagina),
+          `Texto residual de RTP/probabilidade detectado em ${rota}`,
         );
       }
     }

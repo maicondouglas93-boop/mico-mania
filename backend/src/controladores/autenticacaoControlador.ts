@@ -34,6 +34,11 @@ export const esquemaCadastro = z.object({
     .max(100, 'A senha deve conter no máximo 100 caracteres.')
     .regex(/[A-Za-z]/, 'A senha deve conter ao menos uma letra.')
     .regex(/\d/, 'A senha deve conter ao menos um número.'),
+  codigoIndicacao: z
+    .string()
+    .trim()
+    .max(24, 'Código de indicação inválido.')
+    .optional(),
 });
 
 export const esquemaLogin = z.object({

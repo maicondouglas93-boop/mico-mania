@@ -52,7 +52,6 @@ import {
   formatarBrl,
   formatarDataHora,
   formatarMultiplicador,
-  formatarPercentual,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import {
@@ -427,7 +426,7 @@ export default function PaginaCampoMinado() {
                 {regras?.nomeExibicao || 'Campo Minado 5×5'}
               </h1>
               <p className="text-[11px] text-[#9e9386]">
-                RTP {formatarPercentual(rtpAtivo, 2)} • 1–24 minas
+                Grade 5×5 • 1 a 24 minas
               </p>
             </div>
           </div>
@@ -471,9 +470,7 @@ export default function PaginaCampoMinado() {
                 <Esqueleto className="mt-1.5 h-4 w-64" />
               ) : (
                 <p className="text-xs text-[#9e9386]">
-                  Grade 5×5 • 1 a 24 minas • RTP{' '}
-                  {formatarPercentual(rtpAtivo, 2)} • Margem{' '}
-                  {formatarPercentual(regras?.margemCasaPercentual ?? 5, 2)}
+                  Grade 5×5 • 1 a 24 minas • Cashout a qualquer momento
                 </p>
               )}
             </div>
@@ -1028,8 +1025,7 @@ export default function PaginaCampoMinado() {
           <p className="leading-relaxed">
             O tabuleiro possui <strong>25 casas</strong>. Você escolhe de{' '}
             <strong>1 a 24 minas</strong> antes de iniciar. A cada gema segura
-            descoberta, seu multiplicador sobe de acordo com o{' '}
-            <strong>RTP teórico de {formatarPercentual(rtpAtivo, 2)}</strong>.
+            descoberta, seu multiplicador sobe progressivamente.
             Você pode clicar em <strong>Sacar</strong> após qualquer gema
             revelada ou limpar todas as casas seguras para vencer
             automaticamente.

@@ -39,7 +39,6 @@ import {
   formatarBrl,
   formatarDataHora,
   formatarMultiplicador,
-  formatarPercentual,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import {
@@ -284,12 +283,6 @@ export default function PaginaRoletaEuropeia() {
               {regras?.nomeExibicao || 'Roleta Europeia'}
             </h1>
           </div>
-          <Badge variante="positivo" className="shrink-0 font-mono">
-            RTP{' '}
-            {regras
-              ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
-              : '97,30%'}
-          </Badge>
         </div>
 
         <Link
@@ -317,14 +310,7 @@ export default function PaginaRoletaEuropeia() {
                 <Esqueleto className="mt-1.5 h-4 w-56" />
               ) : (
                 <p className="text-xs text-[#9e9386]">
-                  37 casas (0 a 36) • RTP Teórico{' '}
-                  {regras
-                    ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
-                    : '97,30%'}{' '}
-                  • Margem{' '}
-                  {regras
-                    ? formatarPercentual(regras.margemCasaPercentual, 2)
-                    : '2,70%'}
+                  Cilindro tradicional de 37 casas (0 a 36)
                 </p>
               )}
             </div>
@@ -710,24 +696,22 @@ export default function PaginaRoletaEuropeia() {
         <Cartao variante="padrao">
           <CabecalhoCartao>
             <div>
-              <TituloCartao>Tabela Matemática Transparente</TituloCartao>
+              <TituloCartao>Tabela de Pagamentos</TituloCartao>
               <DescricaoCartao>
-                Probabilidades exatas e retorno bruto por tipo de aposta.
+                Retorno bruto por modalidade de aposta.
               </DescricaoCartao>
             </div>
           </CabecalhoCartao>
 
           {carregandoRegras ? (
-            <EsqueletoTabela linhas={9} colunas={4} />
+            <EsqueletoTabela linhas={9} colunas={2} />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-[#26201b] text-[#9e9386]">
                     <th className="py-2 pr-3 font-medium">Tipo</th>
-                    <th className="py-2 pr-3 font-medium">Probabilidade</th>
-                    <th className="py-2 pr-3 font-medium">Pagamento</th>
-                    <th className="py-2 text-right font-medium">RTP</th>
+                    <th className="py-2 text-right font-medium">Pagamento</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#221c17]">
@@ -742,14 +726,8 @@ export default function PaginaRoletaEuropeia() {
                       <td className="py-2.5 pr-3 font-medium text-[#f6f1e9]">
                         {ROTULOS_APOSTA_ROLETA[t.tipo] ?? t.tipo}
                       </td>
-                      <td className="tabular-nums py-2.5 pr-3 font-mono text-[#9e9386]">
-                        {formatarPercentual(t.probabilidadeVitoriaPercentual, 2)}
-                      </td>
-                      <td className="tabular-nums py-2.5 pr-3 font-mono text-amber-300">
+                      <td className="tabular-nums py-2.5 text-right font-mono text-amber-300">
                         {formatarMultiplicador(t.multiplicadorRetornoTotal)}
-                      </td>
-                      <td className="tabular-nums py-2.5 text-right font-mono text-emerald-400">
-                        {formatarPercentual(t.rtpTeoricoPercentual, 2)}
                       </td>
                     </tr>
                   ))}

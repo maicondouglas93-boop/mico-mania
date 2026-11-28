@@ -8,6 +8,8 @@ import { RepositorioCarteira } from '../modelos/carteiraModelo';
 import { RepositorioCrashFoguete } from '../modelos/crashFogueteModelo';
 import { RepositorioDadoJusto } from '../modelos/dadoJustoModelo';
 import { RepositorioDeposito } from '../modelos/depositoModelo';
+import { RepositorioIndicacao } from '../modelos/indicacaoModelo';
+import { RepositorioPlinko } from '../modelos/plinkoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
 import { RepositorioSaque } from '../modelos/saqueModelo';
 import { criarRepositorioSessaoMemoria, RepositorioSessao } from '../modelos/sessaoModelo';
@@ -22,6 +24,8 @@ import { criarCarteiraServico } from '../servicos/carteiraServico';
 import { criarCrashFogueteServico } from '../servicos/crashFogueteServico';
 import { criarDadoJustoServico } from '../servicos/dadoJustoServico';
 import { criarDepositoServico } from '../servicos/depositoServico';
+import { criarIndicacaoServico } from '../servicos/indicacaoServico';
+import { criarPlinkoServico } from '../servicos/plinkoServico';
 import { criarRoletaEuropeiaServico } from '../servicos/roletaEuropeiaServico';
 import { criarSaudeServico, DependenciasSaudeServico } from '../servicos/saudeServico';
 import { criarTigreDaSorteServico } from '../servicos/tigreDaSorteServico';
@@ -34,6 +38,8 @@ import { criarCampoMinadoRotas } from './campoMinadoRotas';
 import { criarCarteiraRotas } from './carteiraRotas';
 import { criarCrashFogueteRotas } from './crashFogueteRotas';
 import { criarDadoJustoRotas } from './dadoJustoRotas';
+import { criarIndicacaoRotas } from './indicacaoRotas';
+import { criarPlinkoRotas } from './plinkoRotas';
 import { criarRoletaEuropeiaRotas } from './roletaEuropeiaRotas';
 import { criarSaudeRotas } from './saudeRotas';
 import { criarTigreDaSorteRotas } from './tigreDaSorteRotas';
@@ -49,8 +55,10 @@ export interface RepositoriosApi {
   tigreDaSorte: RepositorioTigreDaSorte;
   campoMinado: RepositorioCampoMinado;
   crashFoguete: RepositorioCrashFoguete;
+  plinko?: RepositorioPlinko;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
+  indicacao?: RepositorioIndicacao;
   /** Opcional: na ausência, usa armazenamento em memória (demonstração/testes). */
   sessao?: RepositorioSessao;
 }
@@ -85,6 +93,7 @@ export interface DependenciasRotasApi {
   sortearGradeTigre?: () => GradeTigre;
   sortearMinasCampoMinado?: (quantidadeMinas: number) => number[];
   sortearPontoCrash?: (rtpPercentual: number) => number;
+  sortearCaminhoPlinko?: (linhas: 8 | 12 | 16) => ('E' | 'D')[];
 }
 
 /**
@@ -148,9 +157,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
   );
 
   const saudeServico = criarSaudeServico(dependencias.saude);
+  const indicacaoServico = dependencias.repositorios.indicacao
+    ? criarIndicacaoServico(dependencias.repositorios.indicacao)
+    : undefined;
   const autenticacaoServico = criarAutenticacaoServico({
     repositorioUsuario: dependencias.repositorios.usuario,
     repositorioSessao,
+    repositorioIndicacao: dependencias.repositorios.indicacao,
     jwtSecret: dependencias.jwtSecret,
     jwtExpiracao: dependencias.jwtExpiracao,
     duracaoSessaoDias: dependencias.duracaoSessaoDias,
@@ -166,6 +179,7 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
   const depositoServico = criarDepositoServico({
     repositorioDeposito: dependencias.repositorios.deposito,
     repositorioUsuario: dependencias.repositorios.usuario,
+    repositorioIndicacao: dependencias.repositorios.indicacao,
     clienteAsaas: dependencias.clienteAsaas,
     asaasWebhookToken: dependencias.asaasWebhookToken,
   });
@@ -199,6 +213,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     repositorioAuditoria: dependencias.repositorios.auditoria,
     sortearPontoCrash: dependencias.sortearPontoCrash,
   });
+  const plinkoServico = dependencias.repositorios.plinko
+    ? criarPlinkoServico({
+        repositorioPlinko: dependencias.repositorios.plinko,
+        repositorioAuditoria: dependencias.repositorios.auditoria,
+        sortearCaminho: dependencias.sortearCaminhoPlinko,
+      })
+    : null;
 
   roteador.use(limitadorGlobal);
 
@@ -212,6 +233,12 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       { cookieSeguro: dependencias.cookieSeguro, limitadorRenovacao },
     ),
   );
+  if (indicacaoServico) {
+    roteador.use(
+      '/indicacoes',
+      criarIndicacaoRotas(indicacaoServico, autenticacaoObrigatoria),
+    );
+  }
   roteador.use(
     '/carteira',
     limitadorFinanceiro,
@@ -229,6 +256,7 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       depositoServico,
       autenticacaoObrigatoria,
       autenticacaoServico,
+      indicacaoServico,
     ),
   );
   roteador.use(
@@ -266,6 +294,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     limitadorJogos,
     criarCrashFogueteRotas(crashServico, autenticacaoObrigatoria),
   );
+  if (plinkoServico) {
+    roteador.use(
+      '/jogos/plinko',
+      limitadorJogos,
+      criarPlinkoRotas(plinkoServico, autenticacaoObrigatoria),
+    );
+  }
 
   return roteador;
 }

@@ -35,9 +35,20 @@ import {
   RodadaDadoJustoRegistro,
 } from '../../src/modelos/dadoJustoModelo';
 import {
+  RepositorioPlinko,
+  RodadaPlinkoRegistro,
+} from '../../src/modelos/plinkoModelo';
+import {
   DepositoPixRegistro,
   RepositorioDeposito,
 } from '../../src/modelos/depositoModelo';
+import {
+  ConfiguracaoIndicacaoRegistro,
+  GatilhoBonusIndicacaoSistema,
+  IndicacaoRegistro,
+  RepositorioIndicacao,
+  StatusIndicacaoSistema,
+} from '../../src/modelos/indicacaoModelo';
 import {
   RepositorioRoleta,
   RodadaRoletaRegistro,
@@ -69,11 +80,19 @@ import {
   calcularValorPremioCrashCentavos,
   MULTIPLICADOR_MINIMO_SAQUE_CRASH,
 } from '../../src/utilitarios/crashFoguete';
+import {
+  DEPOSITO_MINIMO_INDICACAO_PADRAO_CENTAVOS,
+  gerarCodigoIndicacao,
+  normalizarCodigoIndicacao,
+  VALOR_BONUS_INDICADO_PADRAO_CENTAVOS,
+  VALOR_BONUS_INDICADOR_PADRAO_CENTAVOS,
+} from '../../src/utilitarios/indicacao';
 import { deCentavos } from '../../src/utilitarios/moeda';
 
 export type RodadaGenericaRegistro =
   | RodadaRoletaRegistro
   | RodadaDadoJustoRegistro
+  | RodadaPlinkoRegistro
   | RodadaCacaNiquelRegistro
   | RodadaTigreRegistro
   | RodadaCampoMinadoRegistro
@@ -96,6 +115,8 @@ export interface BancoMemoriaTeste {
     senhaHash: string;
     papel?: PapelUsuarioSistema;
     ativo?: boolean;
+    codigoIndicacao?: string;
+    indicadoPorId?: string | null;
     saldoDisponivelCentavos?: number;
     saldoBloqueadoCentavos?: number;
   }): UsuarioRegistro;
@@ -115,6 +136,17 @@ export function criarBancoMemoriaTeste(
   const rodadas: RodadaGenericaRegistro[] = [];
   const configuracoesJogos: ConfiguracaoJogoRegistro[] = [];
   const depositos = new Map<string, DepositoPixRegistro>();
+  const indicacoes: IndicacaoRegistro[] = [];
+  let configIndicacao: ConfiguracaoIndicacaoRegistro = {
+    id: 'padrao',
+    ativa: true,
+    valorBonusIndicador: deCentavos(VALOR_BONUS_INDICADOR_PADRAO_CENTAVOS),
+    valorBonusIndicado: deCentavos(VALOR_BONUS_INDICADO_PADRAO_CENTAVOS),
+    depositoMinimo: deCentavos(DEPOSITO_MINIMO_INDICACAO_PADRAO_CENTAVOS),
+    gatilho: 'PRIMEIRO_DEPOSITO',
+    atualizadoPorId: null,
+    atualizadoEm: new Date().toISOString(),
+  };
   const partidasCampoMinado: Array<{
     id: string;
     usuarioId: string;
@@ -160,6 +192,15 @@ export function criarBancoMemoriaTeste(
     return new Date(contadorTempoMs).toISOString();
   };
 
+  const gerarCodigoUnicoMemoria = (): string => {
+    let codigo = gerarCodigoIndicacao();
+    const usados = new Set(Array.from(usuarios.values()).map((u) => u.codigoIndicacao));
+    while (usados.has(codigo)) {
+      codigo = gerarCodigoIndicacao();
+    }
+    return codigo;
+  };
+
   const repositorioUsuario: RepositorioUsuario = {
     async buscarPorId(id) {
       return usuarios.get(id) ?? null;
@@ -180,6 +221,16 @@ export function criarBancoMemoriaTeste(
       }
       return null;
     },
+    async buscarPorCodigoIndicacao(codigoIndicacao) {
+      const normalizado = normalizarCodigoIndicacao(codigoIndicacao);
+      if (!normalizado) return null;
+      for (const u of usuarios.values()) {
+        if (u.codigoIndicacao === normalizado) {
+          return u;
+        }
+      }
+      return null;
+    },
     async criar(dados) {
       const agora = new Date(proximoTimestamp());
       const usuario: UsuarioRegistro = {
@@ -192,6 +243,10 @@ export function criarBancoMemoriaTeste(
         papel: dados.papel ?? 'JOGADOR',
         ativo: true,
         asaasClienteId: null,
+        codigoIndicacao: dados.codigoIndicacao
+          ? normalizarCodigoIndicacao(dados.codigoIndicacao)
+          : gerarCodigoUnicoMemoria(),
+        indicadoPorId: dados.indicadoPorId ?? null,
         saldoDisponivelCentavos: dados.saldoInicialCentavos ?? 0,
         saldoBloqueadoCentavos: 0,
         criadoEm: agora,
@@ -702,6 +757,132 @@ export function criarBancoMemoriaTeste(
         .filter(
           (r): r is RodadaRoletaRegistro =>
             r.usuarioId === usuarioId && r.tipoJogo === 'ROLETA_EUROPEIA',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
+  const repositorioPlinko: RepositorioPlinko = {
+    async executarRodada(comando) {
+      const existente = rodadas.find(
+        (r): r is RodadaPlinkoRegistro =>
+          r.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'CONFLITO_IDEMPOTENCIA',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        return {
+          rodada: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para realizar esta aposta.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const avaliacao = comando.avaliarRodada();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      const saldoFinal = saldoAposDebito + avaliacao.valorPremioCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const rodada: RodadaPlinkoRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipoJogo: 'PLINKO',
+        linhas: avaliacao.linhas,
+        risco: avaliacao.risco,
+        caminho: avaliacao.caminho,
+        indiceSlot: avaliacao.indiceSlot,
+        multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+        valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+        valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+        lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+        ganhou: avaliacao.ganhou,
+        rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+        margemCasaPercentual: avaliacao.margemCasaPercentual,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: proximoTimestamp(),
+      };
+      rodadas.push(rodada);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-avaliacao.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:aposta:${rodada.id}`,
+        descricao: `Débito de aposta no Plinko Mico (${avaliacao.linhas} linhas, ${avaliacao.risco})`,
+        metadados: { rodadaId: rodada.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (avaliacao.valorPremioCentavos > 0) {
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'PREMIO_CREDITADO',
+          valor: deCentavos(avaliacao.valorPremioCentavos),
+          saldoAnterior: deCentavos(saldoAposDebito),
+          saldoPosterior: deCentavos(saldoFinal),
+          referenciaId: rodada.id,
+          chaveIdempotencia: `rodada:premio:${rodada.id}`,
+          descricao: `Prêmio do Plinko Mico (${avaliacao.multiplicadorAplicado.toFixed(2)}x no slot ${avaliacao.indiceSlot + 1})`,
+          metadados: { rodadaId: rodada.id },
+          criadoEm: proximoTimestamp(),
+        });
+      }
+
+      return {
+        rodada,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaPlinkoRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'PLINKO',
         )
         .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
 
@@ -2437,6 +2618,227 @@ export function criarBancoMemoriaTeste(
     },
   };
 
+  const abreviarNome = (nomeCompleto: string): string => {
+    const partes = nomeCompleto.trim().split(/\s+/).filter(Boolean);
+    if (partes.length === 0) return 'Jogador';
+    if (partes.length === 1) return partes[0]!;
+    return `${partes[0]} ${partes[partes.length - 1]![0]!.toUpperCase()}.`;
+  };
+
+  const repositorioIndicacao: RepositorioIndicacao = {
+    async obterConfiguracao() {
+      return { ...configIndicacao };
+    },
+
+    async atualizarConfiguracao(dados) {
+      configIndicacao = {
+        id: 'padrao',
+        ativa: dados.ativa,
+        valorBonusIndicador: deCentavos(dados.valorBonusIndicadorCentavos),
+        valorBonusIndicado: deCentavos(dados.valorBonusIndicadoCentavos),
+        depositoMinimo: deCentavos(dados.depositoMinimoCentavos),
+        gatilho: dados.gatilho,
+        atualizadoPorId: dados.atualizadoPorId,
+        atualizadoEm: proximoTimestamp(),
+      };
+      return { ...configIndicacao };
+    },
+
+    async registrarIndicacao(dados) {
+      const indicador = usuarios.get(dados.indicadorId);
+      const indicado = usuarios.get(dados.indicadoId);
+      if (!indicador || !indicado) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+
+      const registro: IndicacaoRegistro = {
+        id: randomUUID(),
+        indicadorId: indicador.id,
+        nomeIndicador: indicador.nomeCompleto,
+        emailIndicador: indicador.email,
+        indicadoId: indicado.id,
+        nomeIndicado: indicado.nomeCompleto,
+        emailIndicado: indicado.email,
+        codigoUtilizado: dados.codigoUtilizado,
+        status: 'PENDENTE',
+        gatilhoAplicado: null,
+        valorBonusIndicador: 0,
+        valorBonusIndicado: 0,
+        depositoQualificadorId: null,
+        creditadoEm: null,
+        criadoEm: proximoTimestamp(),
+      };
+      indicacoes.push(registro);
+      return { ...registro };
+    },
+
+    async liquidarIndicacaoSeElegivel(dados) {
+      if (!configIndicacao.ativa || configIndicacao.gatilho !== dados.gatilho) {
+        return { liquidada: false, indicacao: null };
+      }
+
+      const depMinCent = Math.round(configIndicacao.depositoMinimo * 100);
+      if (
+        dados.gatilho === 'PRIMEIRO_DEPOSITO' &&
+        (dados.valorDepositoCentavos ?? 0) < depMinCent
+      ) {
+        return { liquidada: false, indicacao: null };
+      }
+
+      const registro = indicacoes.find((i) => i.indicadoId === dados.indicadoId);
+      if (
+        !registro ||
+        registro.status !== 'PENDENTE' ||
+        registro.indicadorId === registro.indicadoId
+      ) {
+        return { liquidada: false, indicacao: null };
+      }
+
+      const bonusIndicadorCent = Math.round(configIndicacao.valorBonusIndicador * 100);
+      const bonusIndicadoCent = Math.round(configIndicacao.valorBonusIndicado * 100);
+      if (bonusIndicadorCent <= 0 && bonusIndicadoCent <= 0) {
+        return { liquidada: false, indicacao: null };
+      }
+
+      const indicador = usuarios.get(registro.indicadorId);
+      const indicado = usuarios.get(registro.indicadoId);
+
+      let creditadoIndicadorCent = 0;
+      let creditadoIndicadoCent = 0;
+
+      if (bonusIndicadorCent > 0 && indicador?.ativo) {
+        const ant = indicador.saldoDisponivelCentavos;
+        const pos = ant + bonusIndicadorCent;
+        indicador.saldoDisponivelCentavos = pos;
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: indicador.id,
+          tipo: 'BONUS_CREDITO',
+          valor: deCentavos(bonusIndicadorCent),
+          saldoAnterior: deCentavos(ant),
+          saldoPosterior: deCentavos(pos),
+          referenciaId: registro.id,
+          chaveIdempotencia: `indicacao:bonus-indicador:${registro.id}`,
+          descricao: `Bônus por indicação (${abreviarNome(indicado?.nomeCompleto ?? registro.nomeIndicado)})`,
+          metadados: {
+            indicacaoId: registro.id,
+            indicadoId: registro.indicadoId,
+            papel: 'INDICADOR',
+            gatilho: dados.gatilho,
+          },
+          criadoEm: proximoTimestamp(),
+        });
+        creditadoIndicadorCent = bonusIndicadorCent;
+      }
+
+      if (bonusIndicadoCent > 0 && indicado?.ativo) {
+        const ant = indicado.saldoDisponivelCentavos;
+        const pos = ant + bonusIndicadoCent;
+        indicado.saldoDisponivelCentavos = pos;
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: indicado.id,
+          tipo: 'BONUS_CREDITO',
+          valor: deCentavos(bonusIndicadoCent),
+          saldoAnterior: deCentavos(ant),
+          saldoPosterior: deCentavos(pos),
+          referenciaId: registro.id,
+          chaveIdempotencia: `indicacao:bonus-indicado:${registro.id}`,
+          descricao: 'Bônus de boas-vindas por indicação',
+          metadados: {
+            indicacaoId: registro.id,
+            indicadorId: registro.indicadorId,
+            papel: 'INDICADO',
+            gatilho: dados.gatilho,
+          },
+          criadoEm: proximoTimestamp(),
+        });
+        creditadoIndicadoCent = bonusIndicadoCent;
+      }
+
+      registro.status = 'CREDITADO';
+      registro.gatilhoAplicado = dados.gatilho;
+      registro.valorBonusIndicador = deCentavos(creditadoIndicadorCent);
+      registro.valorBonusIndicado = deCentavos(creditadoIndicadoCent);
+      registro.depositoQualificadorId = dados.depositoQualificadorId ?? null;
+      registro.creditadoEm = proximoTimestamp();
+
+      return { liquidada: true, indicacao: { ...registro } };
+    },
+
+    async obterResumoUsuario(usuarioId) {
+      const usuario = usuarios.get(usuarioId);
+      const minhas = indicacoes
+        .filter((i) => i.indicadorId === usuarioId)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const creditadas = minhas.filter((i) => i.status === 'CREDITADO');
+      const pendentes = minhas.filter((i) => i.status === 'PENDENTE');
+      const totalBonusCent = creditadas.reduce(
+        (acc, i) => acc + Math.round(i.valorBonusIndicador * 100),
+        0,
+      );
+
+      return {
+        codigoIndicacao: usuario?.codigoIndicacao ?? '',
+        configuracao: {
+          ativa: configIndicacao.ativa,
+          valorBonusIndicador: configIndicacao.valorBonusIndicador,
+          valorBonusIndicado: configIndicacao.valorBonusIndicado,
+          depositoMinimo: configIndicacao.depositoMinimo,
+          gatilho: configIndicacao.gatilho,
+        },
+        totalIndicados: minhas.length,
+        indicadosCreditados: creditadas.length,
+        indicadosPendentes: pendentes.length,
+        totalBonusRecebido: deCentavos(totalBonusCent),
+        indicacoes: minhas.slice(0, 50).map((i) => ({
+          id: i.id,
+          nomeIndicado: abreviarNome(i.nomeIndicado),
+          status: i.status,
+          valorBonusRecebido: i.valorBonusIndicador,
+          criadoEm: i.criadoEm,
+          creditadoEm: i.creditadoEm,
+        })),
+      };
+    },
+
+    async listarTodasAdmin(filtro) {
+      const filtradas = indicacoes
+        .filter((i) => !filtro.status || i.status === filtro.status)
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const creditadas = indicacoes.filter((i) => i.status === 'CREDITADO');
+      const pendentes = indicacoes.filter((i) => i.status === 'PENDENTE');
+      const pagoIndicadoresCent = creditadas.reduce(
+        (acc, i) => acc + Math.round(i.valorBonusIndicador * 100),
+        0,
+      );
+      const pagoIndicadosCent = creditadas.reduce(
+        (acc, i) => acc + Math.round(i.valorBonusIndicado * 100),
+        0,
+      );
+
+      const inicio = (filtro.pagina - 1) * filtro.limite;
+      return {
+        resumo: {
+          totalIndicacoes: indicacoes.length,
+          totalCreditadas: creditadas.length,
+          totalPendentes: pendentes.length,
+          totalPagoIndicadores: deCentavos(pagoIndicadoresCent),
+          totalPagoIndicados: deCentavos(pagoIndicadosCent),
+          totalPagoGeral: deCentavos(pagoIndicadoresCent + pagoIndicadosCent),
+        },
+        indicacoes: {
+          itens: filtradas.slice(inicio, inicio + filtro.limite).map((i) => ({ ...i })),
+          pagina: filtro.pagina,
+          limite: filtro.limite,
+          total: filtradas.length,
+        },
+      };
+    },
+  };
+
   return {
     usuarios,
     lancamentos,
@@ -2454,8 +2856,10 @@ export function criarBancoMemoriaTeste(
       tigreDaSorte: repositorioTigreDaSorte,
       campoMinado: repositorioCampoMinado,
       crashFoguete: repositorioCrashFoguete,
+      plinko: repositorioPlinko,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
+      indicacao: repositorioIndicacao,
     },
     inserirUsuario(dados) {
       const agora = new Date(proximoTimestamp());
@@ -2469,6 +2873,10 @@ export function criarBancoMemoriaTeste(
         papel: dados.papel ?? 'JOGADOR',
         ativo: dados.ativo ?? true,
         asaasClienteId: null,
+        codigoIndicacao: dados.codigoIndicacao
+          ? normalizarCodigoIndicacao(dados.codigoIndicacao)
+          : gerarCodigoUnicoMemoria(),
+        indicadoPorId: dados.indicadoPorId ?? null,
         saldoDisponivelCentavos: dados.saldoDisponivelCentavos ?? 0,
         saldoBloqueadoCentavos: dados.saldoBloqueadoCentavos ?? 0,
         criadoEm: agora,

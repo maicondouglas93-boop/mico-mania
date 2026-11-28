@@ -24,7 +24,8 @@ export type TipoJogoSistema =
   | 'CACA_NIQUEL'
   | 'TIGRE_DA_SORTE'
   | 'CAMPO_MINADO'
-  | 'CRASH_FOGUETE';
+  | 'CRASH_FOGUETE'
+  | 'PLINKO';
 
 export interface ConfiguracaoJogoRegistro {
   id: string;
@@ -388,6 +389,8 @@ export function criarRepositorioAuditoriaPrisma(
             papel: u.papel,
             ativo: u.ativo,
             asaasClienteId: u.asaasClienteId,
+            codigoIndicacao: u.codigoIndicacao,
+            indicadoPorId: u.indicadoPorId,
             saldoDisponivelCentavos: paraCentavos(u.saldoDisponivel),
             saldoBloqueadoCentavos: paraCentavos(u.saldoBloqueado),
             criadoEm: u.criadoEm,
@@ -464,6 +467,8 @@ export function criarRepositorioAuditoriaPrisma(
           papel: u.papel,
           ativo: u.ativo,
           asaasClienteId: u.asaasClienteId,
+          codigoIndicacao: u.codigoIndicacao,
+          indicadoPorId: u.indicadoPorId,
           saldoDisponivelCentavos: paraCentavos(u.saldoDisponivel),
           saldoBloqueadoCentavos: paraCentavos(u.saldoBloqueado),
           criadoEm: u.criadoEm,
@@ -528,6 +533,8 @@ export function criarRepositorioAuditoriaPrisma(
         papel: u.papel,
         ativo: u.ativo,
         asaasClienteId: u.asaasClienteId,
+        codigoIndicacao: u.codigoIndicacao,
+        indicadoPorId: u.indicadoPorId,
         saldoDisponivelCentavos: paraCentavos(u.saldoDisponivel),
         saldoBloqueadoCentavos: paraCentavos(u.saldoBloqueado),
         criadoEm: u.criadoEm,

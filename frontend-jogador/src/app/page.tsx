@@ -2,670 +2,618 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
-import { ArrowRight, Flame, Sparkles, Wallet } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Badge,
-  Cartao,
-  classesBotao,
-  Esqueleto,
-  type VarianteBadge,
-} from '@/componentes/ui/indice';
-import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
+  ArrowDownToLine,
+  ChevronRight,
+  Crown,
+  Flame,
+  Gift,
+  Megaphone,
+  Plus,
+  Rocket,
+  Search,
+  Sparkles,
+  Star,
+  Disc3,
+  X,
+} from 'lucide-react';
 import {
-  obterRegrasCacaNiquel,
-  obterRegrasCampoMinado,
-  obterRegrasCrash,
-  obterRegrasDado,
-  obterRegrasRoleta,
-  obterRegrasTigre,
+  ConfiguracaoIndicacaoPublica,
+  obterConfiguracaoIndicacaoPublica,
 } from '@/servicos/api';
-import {
-  formatarBrl,
-  formatarMultiplicador,
-  formatarPercentual,
-} from '@/servicos/formatacao';
+import { formatarBrl } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
-interface MetricasJogoLobby {
+type CategoriaFiltro =
+  | 'TODOS'
+  | 'FAVORITOS'
+  | 'SLOTS'
+  | 'INSTANTANEOS'
+  | 'MESA';
+
+interface JogoCatalogo {
+  id: string;
+  href: string;
   titulo: string;
-  descricao: string;
-  rtp: string;
-  rtpNumero: number;
-  apostaMin: string;
-  tetoPremio: string;
+  categoria: 'SLOTS' | 'INSTANTANEOS' | 'MESA';
+  selo: string;
+  imagem: string;
 }
 
-type CategoriaFiltro = 'TODOS' | 'SLOTS' | 'INSTANTANEOS' | 'MESA';
-
-const PADROES_METRICAS: Record<
-  'tigre' | 'crash' | 'campoMinado' | 'slot' | 'roleta' | 'dado',
-  MetricasJogoLobby
-> = {
-  tigre: {
+const JOGOS_CATALOGO: JogoCatalogo[] = [
+  {
+    id: 'tigre',
+    href: '/jogos/tigre-da-sorte',
     titulo: 'Tigre da Sorte 3×3',
-    descricao:
-      'Grade 3×3 com 5 linhas, símbolo WILD coringa e multiplicador Bônus Tela Cheia 10×.',
-    rtp: formatarPercentual(96.86, 2),
-    rtpNumero: 96.86,
-    apostaMin: formatarBrl(0.5),
-    tetoPremio: formatarMultiplicador(2500),
+    categoria: 'SLOTS',
+    selo: 'HOT',
+    imagem: '/imagens/jogo-tigre-da-sorte.jpg',
   },
-  crash: {
+  {
+    id: 'crash',
+    href: '/jogos/crash',
     titulo: 'Crash Foguete',
-    descricao:
-      'Multiplicador exponencial em tempo real com cashout manual ou automático e compromisso SHA-256 pré-voo.',
-    rtp: formatarPercentual(90, 2),
-    rtpNumero: 90,
-    apostaMin: formatarBrl(1),
-    tetoPremio: formatarMultiplicador(10_000),
+    categoria: 'INSTANTANEOS',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-crash.jpg',
   },
-  campoMinado: {
+  {
+    id: 'plinko',
+    href: '/jogos/plinko',
+    titulo: 'Plinko Mico',
+    categoria: 'INSTANTANEOS',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-plinko.jpg',
+  },
+  {
+    id: 'campo-minado',
+    href: '/jogos/campo-minado',
     titulo: 'Campo Minado 5×5',
-    descricao:
-      'Tabuleiro 5×5 com 1 a 24 minas configuráveis, cashout a qualquer momento e hash SHA-256 pré-rodada.',
-    rtp: formatarPercentual(95, 2),
-    rtpNumero: 95,
-    apostaMin: formatarBrl(1),
-    tetoPremio: formatarMultiplicador(100_000),
+    categoria: 'INSTANTANEOS',
+    selo: 'MICO',
+    imagem: '/imagens/jogo-campo-minado.jpg',
   },
-  slot: {
+  {
+    id: 'caca-niquel',
+    href: '/jogos/caca-niquel',
     titulo: 'Caça-Níquel 777',
-    descricao:
-      'Máquina oficial do Mico Mania com 3 rolos clássicos e combinação máxima no trio 777.',
-    rtp: formatarPercentual(97.05, 2),
-    rtpNumero: 97.05,
-    apostaMin: formatarBrl(1),
-    tetoPremio: formatarMultiplicador(500),
+    categoria: 'SLOTS',
+    selo: '777',
+    imagem: '/imagens/jogo-caca-niquel.jpg',
   },
-  roleta: {
+  {
+    id: 'roleta',
+    href: '/jogos/roleta',
     titulo: 'Roleta Europeia',
-    descricao:
-      'Cilindro tradicional de 37 casas (0 a 36) com apostas em cor, paridade, dúzias, colunas e pleno.',
-    rtp: formatarPercentual(97.3, 2),
-    rtpNumero: 97.3,
-    apostaMin: formatarBrl(1),
-    tetoPremio: formatarMultiplicador(36),
+    categoria: 'MESA',
+    selo: 'MESA',
+    imagem: '/imagens/jogo-roleta-europeia.jpg',
   },
-  dado: {
+  {
+    id: 'dado-justo',
+    href: '/jogos/dado-justo',
     titulo: 'Dado Justo',
-    descricao:
-      'Escolha o alvo de 2 a 98, ajuste sua probabilidade em tempo real e lance entre 0.00 e 99.99.',
-    rtp: formatarPercentual(98, 2),
-    rtpNumero: 98,
-    apostaMin: formatarBrl(1),
-    tetoPremio: formatarMultiplicador(49),
+    categoria: 'MESA',
+    selo: 'DADO',
+    imagem: '/imagens/jogo-dado-justo.jpg',
   },
-};
+];
+
+const CHAVE_FAVORITOS = 'mico_mania_favoritos_v1';
 
 export default function PaginaLobby() {
-  const { usuario } = useAutenticacao();
-  const [metricas, setMetricas] = useState(PADROES_METRICAS);
-  const [carregandoRegras, setCarregandoRegras] = useState(true);
-  const [categoriaAtiva, setCategoriaAtiva] = useState<CategoriaFiltro>('TODOS');
+  const [configIndicacao, setConfigIndicacao] =
+    useState<ConfiguracaoIndicacaoPublica | null>(null);
+  const [slideAtivo, setSlideAtivo] = useState(0);
+  const [categoriaAtiva, setCategoriaAtiva] =
+    useState<CategoriaFiltro>('TODOS');
+  const [buscaAberta, setBuscaAberta] = useState(false);
+  const [termoBusca, setTermoBusca] = useState('');
+  const [favoritos, setFavoritos] = useState<string[]>(['tigre', 'crash']);
+  const [mostrarFlutuante, setMostrarFlutuante] = useState(true);
 
   useEffect(() => {
+    try {
+      const salvo = window.localStorage.getItem(CHAVE_FAVORITOS);
+      if (salvo) {
+        const parsed = JSON.parse(salvo);
+        if (Array.isArray(parsed)) {
+          setFavoritos(parsed.filter((item): item is string => typeof item === 'string'));
+        }
+      }
+    } catch {
+      // Ignora erro de storage
+    }
+
     let ativo = true;
-    void Promise.allSettled([
-      obterRegrasTigre(),
-      obterRegrasCrash(),
-      obterRegrasCampoMinado(),
-      obterRegrasCacaNiquel(),
-      obterRegrasRoleta(),
-      obterRegrasDado(),
-    ])
-      .then(
-        ([
-          resTigre,
-          resCrash,
-          resCampoMinado,
-          resSlot,
-          resRoleta,
-          resDado,
-        ]) => {
-          if (!ativo) return;
-          setMetricas((atual) => ({
-            tigre:
-              resTigre.status === 'fulfilled'
-                ? {
-                    titulo: resTigre.value.nomeExibicao || atual.tigre.titulo,
-                    descricao:
-                      resTigre.value.descricaoRegras || atual.tigre.descricao,
-                    rtpNumero: resTigre.value.rtpTeoricoPercentual,
-                    rtp: formatarPercentual(
-                      resTigre.value.rtpTeoricoPercentual,
-                      2,
-                    ),
-                    apostaMin: formatarBrl(resTigre.value.limitesAposta.minima),
-                    tetoPremio: formatarMultiplicador(
-                      resTigre.value.multiplicadorMaximoTotal,
-                    ),
-                  }
-                : atual.tigre,
-            crash:
-              resCrash.status === 'fulfilled'
-                ? {
-                    titulo: resCrash.value.nomeExibicao || atual.crash.titulo,
-                    descricao:
-                      resCrash.value.descricaoRegras || atual.crash.descricao,
-                    rtpNumero: resCrash.value.rtpTeoricoPercentual,
-                    rtp: formatarPercentual(
-                      resCrash.value.rtpTeoricoPercentual,
-                      2,
-                    ),
-                    apostaMin: formatarBrl(resCrash.value.limitesAposta.minima),
-                    tetoPremio: formatarMultiplicador(
-                      resCrash.value.multiplicadorMaximo,
-                    ),
-                  }
-                : atual.crash,
-          campoMinado:
-            resCampoMinado.status === 'fulfilled'
-              ? {
-                  titulo:
-                    resCampoMinado.value.nomeExibicao ||
-                    atual.campoMinado.titulo,
-                  descricao:
-                    resCampoMinado.value.descricaoRegras ||
-                    atual.campoMinado.descricao,
-                  rtpNumero: resCampoMinado.value.rtpTeoricoPercentual,
-                  rtp: formatarPercentual(
-                    resCampoMinado.value.rtpTeoricoPercentual,
-                    2,
-                  ),
-                  apostaMin: formatarBrl(
-                    resCampoMinado.value.limitesAposta.minima,
-                  ),
-                  tetoPremio: formatarMultiplicador(
-                    resCampoMinado.value.multiplicadorMaximoTeto,
-                  ),
-                }
-              : atual.campoMinado,
-          slot:
-            resSlot.status === 'fulfilled'
-              ? {
-                  titulo: resSlot.value.nomeExibicao || atual.slot.titulo,
-                  descricao:
-                    resSlot.value.descricaoRegras || atual.slot.descricao,
-                  rtpNumero: resSlot.value.rtpTeoricoPercentual,
-                  rtp: formatarPercentual(resSlot.value.rtpTeoricoPercentual, 2),
-                  apostaMin: formatarBrl(resSlot.value.limitesAposta.minima),
-                  tetoPremio: formatarMultiplicador(
-                    resSlot.value.tabelaPagamentos[0]
-                      ?.multiplicadorRetornoTotal ?? 500,
-                  ),
-                }
-              : atual.slot,
-          roleta:
-            resRoleta.status === 'fulfilled'
-              ? {
-                  titulo: resRoleta.value.nomeExibicao || atual.roleta.titulo,
-                  descricao:
-                    resRoleta.value.descricaoRegras || atual.roleta.descricao,
-                  rtpNumero: resRoleta.value.rtpTeoricoPercentual,
-                  rtp: formatarPercentual(
-                    resRoleta.value.rtpTeoricoPercentual,
-                    2,
-                  ),
-                  apostaMin: formatarBrl(resRoleta.value.limitesAposta.minima),
-                  tetoPremio: formatarMultiplicador(
-                    resRoleta.value.tiposAposta.find((t) => t.tipo === 'PLENO')
-                      ?.multiplicadorRetornoTotal ?? 36,
-                  ),
-                }
-              : atual.roleta,
-          dado:
-            resDado.status === 'fulfilled'
-              ? {
-                  titulo: resDado.value.nomeExibicao || atual.dado.titulo,
-                  descricao:
-                    resDado.value.descricaoRegras || atual.dado.descricao,
-                  rtpNumero: resDado.value.rtpTeoricoAlvoPercentual,
-                  rtp: formatarPercentual(
-                    resDado.value.rtpTeoricoAlvoPercentual,
-                    2,
-                  ),
-                  apostaMin: formatarBrl(resDado.value.limitesAposta.minima),
-                  tetoPremio: formatarMultiplicador(
-                    resDado.value.rtpTeoricoAlvoPercentual / 100 / 0.02,
-                  ),
-                }
-              : atual.dado,
-        }));
+    void obterConfiguracaoIndicacaoPublica()
+      .then((resp) => {
+        if (ativo) setConfigIndicacao(resp.configuracao);
       })
-      .finally(() => {
-        if (ativo) setCarregandoRegras(false);
-      });
+      .catch(() => null);
 
     return () => {
       ativo = false;
     };
   }, []);
 
-  const jogosCatalogo = [
-    {
-      href: '/jogos/tigre-da-sorte',
-      categoria: 'SLOTS' as const,
-      rotuloCategoria: 'Slots & 3×3',
-      selo: 'EM ALTA',
-      seloVariante: 'jogo' as VarianteBadge,
-      destaquePrincipal: true,
-      imagem: '/imagens/jogo-tigre-da-sorte.jpg',
-      ...metricas.tigre,
-    },
-    {
-      href: '/jogos/crash',
-      categoria: 'INSTANTANEOS' as const,
-      rotuloCategoria: 'Crash & Minas',
-      selo: 'NOVO • MULTIPLICADOR',
-      seloVariante: 'jogo' as VarianteBadge,
-      destaquePrincipal: false,
-      imagem: '/imagens/jogo-crash.jpg',
-      ...metricas.crash,
-    },
-    {
-      href: '/jogos/campo-minado',
-      categoria: 'INSTANTANEOS' as const,
-      rotuloCategoria: 'Crash & Minas',
-      selo: 'ESTRATÉGIA',
-      seloVariante: 'ouro' as VarianteBadge,
-      destaquePrincipal: false,
-      imagem: '/imagens/jogo-campo-minado.jpg',
-      ...metricas.campoMinado,
-    },
-    {
-      href: '/jogos/caca-niquel',
-      categoria: 'SLOTS' as const,
-      rotuloCategoria: 'Slots & 3×3',
-      selo: `JACKPOT ${metricas.slot.tetoPremio}`,
-      seloVariante: 'ouro' as VarianteBadge,
-      destaquePrincipal: false,
-      imagem: '/imagens/jogo-caca-niquel.jpg',
-      ...metricas.slot,
-    },
-    {
-      href: '/jogos/roleta',
-      categoria: 'MESA' as const,
-      rotuloCategoria: 'Mesa & Precisão',
-      selo: 'MESA CLÁSSICA',
-      seloVariante: 'positivo' as VarianteBadge,
-      destaquePrincipal: false,
-      imagem: '/imagens/jogo-roleta-europeia.jpg',
-      ...metricas.roleta,
-    },
-    {
-      href: '/jogos/dado-justo',
-      categoria: 'MESA' as const,
-      rotuloCategoria: 'Mesa & Precisão',
-      selo: 'PRECISÃO',
-      seloVariante: 'neutro' as VarianteBadge,
-      destaquePrincipal: false,
-      imagem: '/imagens/jogo-dado-justo.jpg',
-      ...metricas.dado,
-    },
-  ];
+  const bonusIndicacaoAtual = configIndicacao?.valorBonusIndicador ?? 10;
+  const bonusAtivo = configIndicacao ? configIndicacao.ativa : true;
 
-  const jogosFiltrados =
-    categoriaAtiva === 'TODOS'
-      ? jogosCatalogo
-      : jogosCatalogo.filter((j) => j.categoria === categoriaAtiva);
-
-  const maiorRtpNumero = Math.max(
-    metricas.tigre.rtpNumero,
-    metricas.crash.rtpNumero,
-    metricas.campoMinado.rtpNumero,
-    metricas.slot.rtpNumero,
-    metricas.roleta.rtpNumero,
-    metricas.dado.rtpNumero,
+  const slides = useMemo(
+    () => [
+      {
+        id: 'convite',
+        badge: bonusAtivo ? 'INDIQUE E GANHE' : 'PROGRAMA MICO',
+        titulo: `CONVIDE 1 AMIGO • GANHE ${formatarBrl(bonusIndicacaoAtual)}`,
+        subtitulo:
+          configIndicacao?.gatilho === 'CADASTRO'
+            ? 'Crédito automático em BRL assim que seu amigo finalizar o cadastro.'
+            : `Seu amigo deposita a partir de ${formatarBrl(
+                configIndicacao?.depositoMinimo ?? 20,
+              )} via Pix e o bônus cai na hora.`,
+        cta: 'Pegar Meu Link',
+        href: '/indicacoes',
+        imagem: '/imagens/mico-mania.jpg',
+        gradiente: 'from-[#165C3F] via-[#154732] to-[#0E1E25]',
+      },
+      {
+        id: 'tigre',
+        badge: 'EM ALTA • 3×3',
+        titulo: 'TIGRE DA SORTE • TELA CHEIA 10×',
+        subtitulo: '5 linhas de pagamento com símbolo WILD coringa e ganhos em BRL.',
+        cta: 'Jogar Tigre',
+        href: '/jogos/tigre-da-sorte',
+        imagem: '/imagens/jogo-tigre-da-sorte.jpg',
+        gradiente: 'from-[#178C5B] via-[#1A321A] to-[#121713]',
+      },
+      {
+        id: 'crash',
+        badge: 'NOVO • MULTIPLICADOR',
+        titulo: 'CRASH FOGUETE • ATÉ 10.000×',
+        subtitulo: 'Suba em tempo real e garanta seu saque antes da explosão.',
+        cta: 'Lançar Foguete',
+        href: '/jogos/crash',
+        imagem: '/imagens/jogo-crash.jpg',
+        gradiente: 'from-[#2C3942] via-[#165C3F] to-[#090F1F]',
+      },
+    ],
+    [bonusAtivo, bonusIndicacaoAtual, configIndicacao],
   );
 
-  const abasCategorias: Array<{
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSlideAtivo((atual) => (atual + 1) % slides.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [slides.length]);
+
+  function alternarFavorito(id: string) {
+    tocarCliqueBotao();
+    setFavoritos((atual) => {
+      const proximo = atual.includes(id)
+        ? atual.filter((item) => item !== id)
+        : [...atual, id];
+      try {
+        window.localStorage.setItem(CHAVE_FAVORITOS, JSON.stringify(proximo));
+      } catch {
+        // Ignora erro de storage
+      }
+      return proximo;
+    });
+  }
+
+  const abas: Array<{
     id: CategoriaFiltro;
     rotulo: string;
-    total: number;
+    icone: typeof Flame;
   }> = [
-    { id: 'TODOS', rotulo: 'Todos', total: jogosCatalogo.length },
-    {
-      id: 'SLOTS',
-      rotulo: 'Slots & 3×3',
-      total: jogosCatalogo.filter((j) => j.categoria === 'SLOTS').length,
-    },
-    {
-      id: 'INSTANTANEOS',
-      rotulo: 'Crash & Minas',
-      total: jogosCatalogo.filter((j) => j.categoria === 'INSTANTANEOS').length,
-    },
-    {
-      id: 'MESA',
-      rotulo: 'Mesa & Precisão',
-      total: jogosCatalogo.filter((j) => j.categoria === 'MESA').length,
-    },
+    { id: 'TODOS', rotulo: 'Popular', icone: Flame },
+    { id: 'FAVORITOS', rotulo: 'Favoritos', icone: Star },
+    { id: 'SLOTS', rotulo: 'Slots', icone: Crown },
+    { id: 'INSTANTANEOS', rotulo: 'Crash', icone: Rocket },
+    { id: 'MESA', rotulo: 'Mesa', icone: Disc3 },
   ];
 
+  const jogosFiltrados = JOGOS_CATALOGO.filter((jogo) => {
+    const bateBusca =
+      !termoBusca.trim() ||
+      jogo.titulo.toLowerCase().includes(termoBusca.trim().toLowerCase());
+    if (!bateBusca) return false;
+    if (categoriaAtiva === 'TODOS') return true;
+    if (categoriaAtiva === 'FAVORITOS') return favoritos.includes(jogo.id);
+    return jogo.categoria === categoriaAtiva;
+  });
+
+  const tituloSecao =
+    abas.find((a) => a.id === categoriaAtiva)?.rotulo ?? 'Popular';
+
+  const bannerAtual = slides[slideAtivo] ?? slides[0]!;
+
   return (
-    <div className="space-y-8">
-      {/* Hero Editorial Compacto */}
-      <Cartao
-        variante="destaque"
-        preenchimento="lg"
-        className="anim-entrada relative overflow-hidden"
+    <div className="relative mx-auto min-h-[calc(100vh-56px)] w-full max-w-[520px] space-y-3 bg-[#162229] pb-8 sm:-mt-6 sm:pt-3 md:border-x md:border-[#34414D]/60 md:px-3">
+      {/* 1. Banner Carrossel Principal */}
+      <section
+        aria-label="Destaques Mico Mania"
+        className="relative overflow-hidden rounded-[14px] border border-[#34414D]"
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-amber-400/10 blur-2xl"
-        />
-
-        <div className="relative grid items-center gap-6 lg:grid-cols-12">
-          <div className="min-w-0 space-y-4 lg:col-span-7">
-            <Badge variante="ouro" className="px-3 py-1 tracking-[0.14em]">
-              <Flame className="h-3.5 w-3.5 text-orange-400" aria-hidden="true" />
-              SALÃO OFICIAL • JOGOS EM BRL
-            </Badge>
-
-            <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold leading-[1.08] tracking-tight text-[#fff9f0] sm:text-4xl lg:text-[2.65rem]">
-              Gire, aposte e vibre com o{' '}
-              <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-orange-400 bg-clip-text text-transparent">
-                Mico Mania
-              </span>
+        <Link
+          href={bannerAtual.href}
+          onClick={() => tocarCliqueBotao()}
+          className={cn(
+            'relative flex min-h-[144px] items-center justify-between gap-3 bg-gradient-to-r p-4 transition',
+            bannerAtual.gradiente,
+          )}
+        >
+          <div className="relative z-10 max-w-[66%] space-y-1.5">
+            <span className="inline-block rounded-full bg-[#D5F108] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#090F1F]">
+              {bannerAtual.badge}
+            </span>
+            <h1 className="font-[family-name:var(--font-display)] text-lg font-extrabold leading-tight text-white sm:text-xl">
+              {bannerAtual.titulo}
             </h1>
-
-            <p className="max-w-xl text-sm leading-relaxed text-[#c9beb0] sm:text-base">
-              Seis mesas originais em Reais com regras transparentes, animação
-              fluida a cada rodada e movimentação via Pix direto na sua carteira.
+            <p className="line-clamp-2 text-[11px] leading-snug text-white/80">
+              {bannerAtual.subtitulo}
             </p>
+            <span className="mt-1 inline-flex items-center gap-1 rounded-lg bg-[#01DA7F] px-3 py-1 text-[11px] font-extrabold text-[#090F1F]">
+              {bannerAtual.cta}
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                href="/jogos/tigre-da-sorte"
-                onClick={() => tocarCliqueBotao()}
-                className={classesBotao({ variante: 'jogo', tamanho: 'lg' })}
-              >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                Jogar Tigre da Sorte
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+          <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl border border-[#3EFFAE]/40 bg-[#121713] shadow-xl sm:h-32 sm:w-32">
+            <Image
+              src={bannerAtual.imagem}
+              alt={bannerAtual.titulo}
+              fill
+              priority
+              sizes="128px"
+              className="object-cover"
+            />
+          </div>
+        </Link>
 
-              {usuario ? (
-                <Link
-                  href="/carteira"
-                  onClick={() => tocarCliqueBotao()}
-                  className={classesBotao({
-                    variante: 'secundario',
-                    tamanho: 'lg',
-                  })}
-                >
-                  <Wallet
-                    className="h-4 w-4 text-emerald-400"
-                    aria-hidden="true"
-                  />
-                  Carteira • {formatarBrl(usuario.saldoDisponivel)}
-                </Link>
-              ) : (
-                <Link
-                  href="/cadastro"
-                  onClick={() => tocarCliqueBotao()}
-                  className={classesBotao({
-                    variante: 'secundario',
-                    tamanho: 'lg',
-                  })}
-                >
-                  Criar Conta (+18)
-                </Link>
+        {/* Indicadores de Slide */}
+        <div className="flex items-center justify-center gap-1.5 bg-[#121713]/85 py-1.5">
+          {slides.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={`Ver destaque ${idx + 1}`}
+              onClick={() => setSlideAtivo(idx)}
+              className={cn(
+                'h-1.5 rounded-full transition-all',
+                idx === slideAtivo
+                  ? 'w-5 bg-[#01DA7F]'
+                  : 'w-1.5 bg-white/30 hover:bg-white/60',
               )}
-            </div>
-          </div>
-
-          <div className="flex min-w-0 justify-center lg:col-span-5 lg:justify-end">
-            <div className="overflow-hidden rounded-2xl border border-amber-400/35 bg-[#120f0d] p-1.5 shadow-2xl">
-              <Image
-                src="/imagens/mico-mania.jpg"
-                alt="Mascote Mico Mania"
-                width={320}
-                height={320}
-                priority
-                className="h-auto w-full max-w-[220px] rounded-xl object-cover sm:max-w-[250px]"
-              />
-            </div>
-          </div>
+            />
+          ))}
         </div>
-      </Cartao>
+      </section>
 
-      {/* Faixa de Destaques da Casa */}
-      <Cartao variante="padrao" preenchimento="sm">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:divide-x sm:divide-[#26201b]">
-          <div className="px-2">
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-[#9e9386]">
-              Catálogo
+      {/* 2. Sub-banners 50% / 50% */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <Link
+          href="/indicacoes"
+          onClick={() => tocarCliqueBotao()}
+          className="flex items-center justify-between gap-2 rounded-xl border border-[#01DA7F]/45 bg-gradient-to-br from-[#165C3F] via-[#178C5B] to-[#01DA7F]/85 p-3 transition hover:brightness-105"
+        >
+          <div className="min-w-0">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-[#D5F108]">
+              Convide 1 amigo
             </span>
-            <span className="font-[family-name:var(--font-display)] text-lg font-bold text-amber-300">
-              6 Jogos Originais
+            <span className="block truncate font-[family-name:var(--font-display)] text-sm font-extrabold text-white">
+              Ganhe {formatarBrl(bonusIndicacaoAtual)}
             </span>
           </div>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#090F1F]/35 text-[#D5F108]">
+            <Gift className="h-5 w-5" aria-hidden="true" />
+          </span>
+        </Link>
 
-          <div className="px-2 sm:pl-5">
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-[#9e9386]">
-              Movimentação
-            </span>
-            <span className="font-[family-name:var(--font-display)] text-lg font-bold text-emerald-400">
+        <Link
+          href="/carteira"
+          onClick={() => tocarCliqueBotao()}
+          className="flex items-center justify-between gap-2 rounded-xl border border-[#34414D] bg-gradient-to-br from-[#29353D] via-[#165C3F]/80 to-[#79AF0A]/75 p-3 transition hover:brightness-105"
+        >
+          <div className="min-w-0">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-[#3EFFAE]">
               Pix Instantâneo
             </span>
-          </div>
-
-          <div className="px-2 sm:pl-5">
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-[#9e9386]">
-              Teto no Tigre
+            <span className="block truncate font-[family-name:var(--font-display)] text-sm font-extrabold text-white">
+              Saldo em BRL
             </span>
-            {carregandoRegras ? (
-              <Esqueleto className="mt-1.5 h-6 w-24" />
-            ) : (
-              <span className="tabular-nums font-[family-name:var(--font-display)] text-lg font-bold text-[#f6f1e9]">
-                Até {metricas.tigre.tetoPremio}
-              </span>
-            )}
           </div>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#090F1F]/35 text-[#01DA7F]">
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
+          </span>
+        </Link>
+      </div>
 
-          <div className="px-2 sm:pl-5">
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-[#9e9386]">
-              Retorno Teórico
-            </span>
-            {carregandoRegras ? (
-              <Esqueleto className="mt-1.5 h-6 w-20" />
-            ) : (
-              <span className="tabular-nums font-[family-name:var(--font-display)] text-lg font-bold text-amber-200">
-                Até {formatarPercentual(maiorRtpNumero, 2)}
-              </span>
-            )}
-          </div>
-        </div>
-      </Cartao>
-
-      {/* Salão de Jogos com Filtros por Categoria */}
-      <section className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#f6f1e9]">
-              Salão de Jogos
-            </h2>
-            <p className="text-xs text-[#9e9386]">
-              Escolha sua modalidade favorita e acompanhe cada rodada em tempo
-              real.
-            </p>
-          </div>
-
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <div
-              role="tablist"
-              aria-label="Categorias de jogos"
-              className="flex max-w-full flex-wrap rounded-xl border border-[#2a231e] bg-[#12100e] p-1"
-            >
-              {abasCategorias.map((aba) => {
-                const selecionada = categoriaAtiva === aba.id;
-                return (
-                  <button
-                    key={aba.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selecionada}
-                    onClick={() => {
-                      tocarCliqueBotao();
-                      setCategoriaAtiva(aba.id);
-                    }}
-                    className={cn(
-                      'relative rounded-lg px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:px-3',
-                      selecionada
-                        ? 'text-stone-950'
-                        : 'text-[#b5aa9c] hover:text-white',
-                    )}
-                  >
-                    {selecionada && (
-                      <motion.span
-                        layoutId="aba-categoria-ativa"
-                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                        className="absolute inset-0 rounded-lg bg-gradient-to-b from-[#f7c948] to-[#e0a31a]"
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-1.5">
-                      <span>{aba.rotulo}</span>
-                      <span
-                        className={cn(
-                          'tabular-nums font-mono text-[10px]',
-                          selecionada ? 'text-stone-900/80' : 'text-[#7c7267]',
-                        )}
-                      >
-                        {aba.total}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
+      {/* 3. Faixa de Avisos (Marquee) + Botão Busca */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-xl border border-[#34414D] bg-[#29353D] px-2.5">
+            <Megaphone
+              className="h-4 w-4 shrink-0 text-[#01DA7F]"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="anim-marquee text-xs font-medium text-white/85">
+                <span className="pr-10">
+                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 7 jogos originais em BRL (+18).
+                </span>
+                <span className="pr-10" aria-hidden="true">
+                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 7 jogos originais em BRL (+18).
+                </span>
+              </div>
             </div>
-
-            <Link
-              href="/carteira"
-              className="text-xs font-semibold text-amber-300 transition hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
-            >
-              Gerenciar saldo &amp; saques →
-            </Link>
           </div>
+
+          <button
+            type="button"
+            aria-label={buscaAberta ? 'Fechar busca' : 'Buscar jogos'}
+            onClick={() => {
+              tocarCliqueBotao();
+              setBuscaAberta((v) => !v);
+            }}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#01DA7F] text-[#090F1F] transition hover:brightness-105"
+          >
+            {buscaAberta ? (
+              <X className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Search className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-2">
-          {jogosFiltrados.map((jogo, idx) => (
-            <motion.article
-              key={jogo.href}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.26,
-                delay: idx * 0.04,
-                ease: [0.22, 1, 0.36, 1],
+        {buscaAberta && (
+          <input
+            type="search"
+            value={termoBusca}
+            onChange={(e) => setTermoBusca(e.target.value)}
+            placeholder="Pesquisar jogo no Mico Mania..."
+            aria-label="Pesquisar jogo"
+            className="w-full rounded-xl border border-[#01DA7F]/60 bg-[#121713] px-3.5 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none"
+          />
+        )}
+      </div>
+
+      {/* 4. Mosaico de Ações Rápidas (4 Blocos idênticos à referência) */}
+      <div className="grid grid-cols-3 grid-rows-2 gap-2">
+        <Link
+          href="/carteira"
+          onClick={() => tocarCliqueBotao()}
+          className="row-span-2 flex flex-col items-center justify-center gap-1 rounded-xl border border-[#34414D] bg-[#29353D] p-3 text-center transition hover:border-[#01DA7F]"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#162229] text-[#01DA7F]">
+            <ArrowDownToLine className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="text-xs font-bold text-white">Saque</span>
+          <span className="text-[10px] text-white/55">Pix BRL</span>
+        </Link>
+
+        <Link
+          href="/indicacoes"
+          onClick={() => tocarCliqueBotao()}
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-[#34414D] bg-[#2C3942] px-2 py-2.5 text-xs font-bold text-white transition hover:border-[#D5F108]"
+        >
+          <Gift className="h-4 w-4 text-[#D5F108]" aria-hidden="true" />
+          <span>Indique</span>
+        </Link>
+
+        <Link
+          href="/carteira"
+          onClick={() => tocarCliqueBotao()}
+          className="row-span-2 flex flex-col items-center justify-center gap-1 rounded-xl bg-gradient-to-b from-[#01DA7F] to-[#9BE308] p-3 text-center text-[#090F1F] shadow-[0_8px_20px_-8px_rgba(1,218,127,0.5)] transition hover:brightness-105"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#090F1F]/15">
+            <Plus className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
+          </span>
+          <span className="text-xs font-extrabold">Depósito</span>
+          <span className="text-[10px] font-bold opacity-80">Instantâneo</span>
+        </Link>
+
+        <Link
+          href="/indicacoes"
+          onClick={() => tocarCliqueBotao()}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-white px-2 py-2.5 text-xs font-extrabold text-[#090F1F] transition hover:brightness-95"
+        >
+          <Sparkles className="h-4 w-4 text-[#178C5B]" aria-hidden="true" />
+          <span>Bônus</span>
+        </Link>
+      </div>
+
+      {/* 5. Abas de Categorias com Ícones Circulares */}
+      <div
+        role="tablist"
+        aria-label="Categorias de jogos"
+        className="ocultar-scrollbar flex items-center justify-between gap-2 overflow-x-auto py-1"
+      >
+        {abas.map((aba) => {
+          const Icone = aba.icone;
+          const selecionada = categoriaAtiva === aba.id;
+          return (
+            <button
+              key={aba.id}
+              type="button"
+              role="tab"
+              aria-selected={selecionada}
+              onClick={() => {
+                tocarCliqueBotao();
+                setCategoriaAtiva(aba.id);
               }}
-              className="min-w-0"
+              className="flex min-w-[64px] shrink-0 flex-col items-center gap-1.5 focus-visible:outline-none"
             >
-              <Cartao
-                variante="padrao"
-                preenchimento="nenhum"
-                className="group flex h-full flex-col justify-between overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:border-amber-400/45"
+              <span
+                className={cn(
+                  'flex h-11 w-11 items-center justify-center rounded-full border transition',
+                  selecionada
+                    ? 'border-[#01DA7F] bg-[#01DA7F] text-[#090F1F] shadow-[0_0_16px_rgba(1,218,127,0.45)]'
+                    : 'border-[#34414D] bg-[#29353D] text-white/75 hover:border-[#01DA7F]/60 hover:text-white',
+                )}
               >
-                <div>
-                  <div className="brilho-carta relative aspect-[16/10] w-full overflow-hidden bg-[#0a0807]">
+                <Icone className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span
+                className={cn(
+                  'text-[11px] font-semibold',
+                  selecionada ? 'text-[#01DA7F]' : 'text-white/65',
+                )}
+              >
+                {aba.rotulo}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 6. Grade de Jogos Retrato 3:4 */}
+      <section className="space-y-2.5 pt-1">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <Flame className="h-4 w-4 text-[#01DA7F]" aria-hidden="true" />
+            <h2 className="font-[family-name:var(--font-display)] text-base font-bold text-white">
+              {tituloSecao}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              tocarCliqueBotao();
+              setCategoriaAtiva('TODOS');
+              setTermoBusca('');
+            }}
+            className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#01DA7F] hover:underline"
+          >
+            Todos ({JOGOS_CATALOGO.length})
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {jogosFiltrados.length === 0 ? (
+          <div className="rounded-xl border border-[#34414D] bg-[#29353D] p-6 text-center text-xs text-white/70">
+            Nenhum jogo encontrado para esta seleção.
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2.5">
+            {jogosFiltrados.map((jogo) => {
+              const favoritado = favoritos.includes(jogo.id);
+              return (
+                <article key={jogo.href} className="group relative min-w-0">
+                  <Link
+                    href={jogo.href}
+                    onClick={() => tocarCliqueBotao()}
+                    className="relative block aspect-[3/4] w-full overflow-hidden rounded-xl border border-[#34414D] bg-[#121713] transition hover:-translate-y-0.5 hover:border-[#01DA7F]"
+                  >
                     <Image
                       src={jogo.imagem}
                       alt={jogo.titulo}
                       fill
-                      sizes="(max-width: 768px) 100vw, 50vw"
-                      className="object-cover transition duration-500 group-hover:scale-[1.03]"
+                      sizes="(max-width: 520px) 33vw, 170px"
+                      className="object-cover transition duration-300 group-hover:scale-105"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#12100e] via-[#12100e]/15 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#090F1F]/95 via-transparent to-[#090F1F]/45" />
 
-                    <Badge
-                      variante={jogo.seloVariante}
-                      className="absolute left-3 top-3 text-[10px] font-extrabold uppercase tracking-wider"
-                    >
+                    <span className="absolute left-1.5 top-1.5 rounded bg-[#090F1F]/80 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-[#D5F108] ring-1 ring-[#D5F108]/35">
                       {jogo.selo}
-                    </Badge>
+                    </span>
 
-                    {carregandoRegras ? (
-                      <Esqueleto className="absolute right-3 top-3 h-5 w-20 rounded-full" />
-                    ) : (
-                      <Badge
-                        variante="positivo"
-                        className="tabular-nums absolute right-3 top-3 bg-[#09120e]/85 font-mono"
-                      >
-                        RTP {jogo.rtp}
-                      </Badge>
-                    )}
-                  </div>
+                    <span className="absolute inset-x-1.5 bottom-2 text-center font-[family-name:var(--font-display)] text-[11px] font-bold leading-tight text-white drop-shadow">
+                      {jogo.titulo}
+                    </span>
+                  </Link>
 
-                  <div className="space-y-4 p-5 pb-0 sm:p-6 sm:pb-0">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/80">
-                        {jogo.rotuloCategoria}
-                      </span>
-                      <h3 className="mt-0.5 font-[family-name:var(--font-display)] text-xl font-bold text-[#f6f1e9]">
-                        {jogo.titulo}
-                      </h3>
-                      <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-[#b5aa9c]">
-                        {jogo.descricao}
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#241e19] bg-[#0d0b09] p-3 text-xs">
-                      <div>
-                        <span className="block text-[11px] text-[#9e9386]">
-                          Aposta mínima
-                        </span>
-                        {carregandoRegras ? (
-                          <Esqueleto className="mt-1 h-4 w-16" />
-                        ) : (
-                          <span className="tabular-nums font-mono font-semibold text-[#f6f1e9]">
-                            {jogo.apostaMin}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <span className="block text-[11px] text-[#9e9386]">
-                          Multiplicador máximo
-                        </span>
-                        {carregandoRegras ? (
-                          <Esqueleto className="ml-auto mt-1 h-4 w-16" />
-                        ) : (
-                          <span className="tabular-nums font-mono font-semibold text-amber-300">
-                            {jogo.tetoPremio}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-5 sm:p-6">
-                  <Link
-                    href={jogo.href}
-                    onClick={() => tocarCliqueBotao()}
-                    className={classesBotao({
-                      variante: jogo.destaquePrincipal ? 'jogo' : 'secundario',
-                      tamanho: 'lg',
-                      larguraTotal: true,
-                      className: jogo.destaquePrincipal
-                        ? undefined
-                        : 'border-amber-400/25 text-amber-100 group-hover:border-amber-400/70 group-hover:bg-amber-400 group-hover:text-stone-950',
-                    })}
+                  <button
+                    type="button"
+                    aria-label={
+                      favoritado
+                        ? `Remover ${jogo.titulo} dos favoritos`
+                        : `Favoritar ${jogo.titulo}`
+                    }
+                    onClick={() => alternarFavorito(jogo.id)}
+                    className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white/80 backdrop-blur-sm transition hover:scale-110"
                   >
-                    Jogar {jogo.titulo}
-                    <ArrowRight
-                      className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                    <Star
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        favoritado
+                          ? 'fill-[#D5F108] text-[#D5F108]'
+                          : 'text-white/70',
+                      )}
                       aria-hidden="true"
                     />
-                  </Link>
-                </div>
-              </Cartao>
-            </motion.article>
-          ))}
-        </div>
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
+
+      {/* 7. Rodapé Integrado ao App-Shell */}
+      <footer className="mt-4 space-y-3 border-t border-[#34414D] pt-4 text-center text-[11px] text-white/55">
+        <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-white/75">
+          <Link href="/" className="hover:text-[#01DA7F]">
+            Popular
+          </Link>
+          <Link href="/jogos/tigre-da-sorte" className="hover:text-[#01DA7F]">
+            Slots
+          </Link>
+          <Link href="/jogos/crash" className="hover:text-[#01DA7F]">
+            Crash
+          </Link>
+          <Link href="/indicacoes" className="hover:text-[#01DA7F]">
+            Indique &amp; Ganhe
+          </Link>
+          <Link href="/carteira" className="hover:text-[#01DA7F]">
+            Carteira Pix
+          </Link>
+        </div>
+
+        <p className="leading-relaxed">
+          +18 • Mico Mania • Jogue com responsabilidade. Todos os jogos são
+          liquidados exclusivamente em Reais (BRL).
+        </p>
+        <p className="font-mono text-[10px] text-white/40">
+          © 2026 Mico Mania • Plataforma em BRL
+        </p>
+      </footer>
+
+      {/* 8. Widget Flutuante Promocional (fechável) */}
+      {mostrarFlutuante && (
+        <div className="fixed bottom-20 right-3 z-30 flex items-center gap-1.5 rounded-2xl border border-[#01DA7F]/60 bg-[#29353D]/95 p-2 shadow-2xl backdrop-blur-md">
+          <Link
+            href="/indicacoes"
+            onClick={() => tocarCliqueBotao()}
+            className="flex items-center gap-2 pr-1"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#01DA7F] text-[#090F1F]">
+              <Gift className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="leading-tight">
+              <span className="block text-[10px] font-bold uppercase text-[#D5F108]">
+                Indique
+              </span>
+              <span className="block text-xs font-extrabold text-white">
+                +{formatarBrl(bonusIndicacaoAtual)}
+              </span>
+            </div>
+          </Link>
+          <button
+            type="button"
+            aria-label="Fechar aviso de bônus"
+            onClick={() => setMostrarFlutuante(false)}
+            className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

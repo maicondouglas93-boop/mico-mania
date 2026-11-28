@@ -9,6 +9,7 @@ export const ROTULOS_JOGO: Record<TipoJogo, string> = {
   TIGRE_DA_SORTE: 'Tigre da Sorte 3×3',
   CAMPO_MINADO: 'Campo Minado 5×5',
   CRASH_FOGUETE: 'Crash Foguete',
+  PLINKO: 'Plinko Mico',
   CACA_NIQUEL: 'Caça-Níquel 777',
   ROLETA_EUROPEIA: 'Roleta Europeia',
   DADO_JUSTO: 'Dado Justo',

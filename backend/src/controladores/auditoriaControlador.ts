@@ -28,6 +28,7 @@ const tiposJogoEnum = z.enum([
   'TIGRE_DA_SORTE',
   'CAMPO_MINADO',
   'CRASH_FOGUETE',
+  'PLINKO',
 ]);
 
 export const esquemaFiltroLedgerAdmin = esquemaPaginacao.extend({

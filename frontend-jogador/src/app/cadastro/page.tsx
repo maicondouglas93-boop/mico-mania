@@ -3,8 +3,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import React, { useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Eye, EyeOff, Gift } from 'lucide-react';
 import {
   Alerta,
   Botao,
@@ -13,7 +13,12 @@ import {
   useNotificacoes,
 } from '@/componentes/ui/indice';
 import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
-import { ErroApi } from '@/servicos/api';
+import {
+  ConfiguracaoIndicacaoPublica,
+  ErroApi,
+  obterConfiguracaoIndicacaoPublica,
+} from '@/servicos/api';
+import { formatarBrl } from '@/servicos/formatacao';
 
 export default function PaginaCadastro() {
   const roteador = useRouter();
@@ -25,9 +30,31 @@ export default function PaginaCadastro() {
   const [cpf, setCpf] = useState('');
   const [dataNascimento, setDataNascimento] = useState('');
   const [senha, setSenha] = useState('');
+  const [codigoIndicacao, setCodigoIndicacao] = useState('');
+  const [configIndicacao, setConfigIndicacao] =
+    useState<ConfiguracaoIndicacaoPublica | null>(null);
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('ref');
+    if (ref?.trim()) {
+      setCodigoIndicacao(ref.trim().toUpperCase());
+    }
+
+    let ativo = true;
+    void obterConfiguracaoIndicacaoPublica()
+      .then((resp) => {
+        if (ativo) setConfigIndicacao(resp.configuracao);
+      })
+      .catch(() => null);
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   async function lidarComEnvio(evento: React.FormEvent) {
     evento.preventDefault();
@@ -35,12 +62,14 @@ export default function PaginaCadastro() {
     setEnviando(true);
 
     try {
+      const codigoLimpo = codigoIndicacao.trim().toUpperCase();
       await cadastrar({
         nomeCompleto,
         email,
         cpf,
         dataNascimento,
         senha,
+        ...(codigoLimpo ? { codigoIndicacao: codigoLimpo } : {}),
       });
       notificar({
         tipo: 'sucesso',
@@ -156,6 +185,37 @@ export default function PaginaCadastro() {
               </button>
             }
           />
+
+          <CampoEntrada
+            id="codigoIndicacao"
+            rotulo="Código de indicação (opcional)"
+            type="text"
+            maxLength={24}
+            value={codigoIndicacao}
+            onChange={(e) => setCodigoIndicacao(e.target.value.toUpperCase())}
+            placeholder="Ex.: A1B2C3D4"
+            className="font-mono uppercase tracking-wider"
+          />
+
+          {codigoIndicacao.trim() && configIndicacao?.ativa && (
+            <Alerta variante="info">
+              <span className="inline-flex items-start gap-2">
+                <Gift
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+                  aria-hidden="true"
+                />
+                <span>
+                  Indicação aplicada!{' '}
+                  {configIndicacao.valorBonusIndicado > 0
+                    ? `Você recebe ${formatarBrl(configIndicacao.valorBonusIndicado)} de bônus `
+                    : 'Seu amigo ganha bônus '}
+                  {configIndicacao.gatilho === 'CADASTRO'
+                    ? 'assim que finalizar o cadastro.'
+                    : `após o 1º depósito Pix de ${formatarBrl(configIndicacao.depositoMinimo)}+.`}
+                </span>
+              </span>
+            </Alerta>
+          )}
 
           <Botao
             type="submit"

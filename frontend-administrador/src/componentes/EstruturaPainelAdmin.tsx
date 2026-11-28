@@ -8,6 +8,7 @@ import {
   ArrowDownToLine,
   BookOpenCheck,
   Gamepad2,
+  Gift,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -25,6 +26,7 @@ const ITENS_MENU = [
   { href: '/depositos', rotulo: 'Depósitos Pix', icone: QrCode },
   { href: '/rodadas', rotulo: 'Rodadas & Apostas', icone: Gamepad2 },
   { href: '/usuarios', rotulo: 'Usuários & Créditos', icone: Users },
+  { href: '/indicacoes', rotulo: 'Bônus & Indicações', icone: Gift },
   { href: '/ledger', rotulo: 'Movimentações', icone: BookOpenCheck },
   { href: '/configuracoes', rotulo: 'Configurações', icone: Sliders },
 ];

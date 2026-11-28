@@ -1,10 +1,7 @@
 import type { Metadata, Viewport } from 'next';
-import {
-  Bricolage_Grotesque,
-  JetBrains_Mono,
-  Plus_Jakarta_Sans,
-} from 'next/font/google';
+import { JetBrains_Mono, Prompt } from 'next/font/google';
 import './globals.css';
+import { BarraInferior } from '@/componentes/BarraInferior';
 import { BarraNavegacao } from '@/componentes/BarraNavegacao';
 import {
   ProvedorMovimento,
@@ -12,16 +9,16 @@ import {
 } from '@/componentes/ui/indice';
 import { ProvedorAutenticacao } from '@/contextos/AutenticacaoContexto';
 
-const fonteDisplay = Bricolage_Grotesque({
+const fontePrompt = Prompt({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-sans',
+});
+
+const fontePromptDisplay = Prompt({
   subsets: ['latin'],
   weight: ['600', '700', '800'],
   variable: '--font-display',
-});
-
-const fonteSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
 });
 
 const fonteMono = JetBrains_Mono({
@@ -50,22 +47,17 @@ export default function LayoutRaiz({
   return (
     <html
       lang="pt-BR"
-      className={`dark ${fonteDisplay.variable} ${fonteSans.variable} ${fonteMono.variable}`}
+      className={`dark ${fontePromptDisplay.variable} ${fontePrompt.variable} ${fonteMono.variable}`}
     >
-      <body className="flex min-h-screen flex-col overflow-x-clip bg-[#090807] text-[#f6f1e9] antialiased selection:bg-amber-400 selection:text-stone-950">
+      <body className="flex min-h-screen flex-col overflow-x-clip bg-[#162229] text-white antialiased selection:bg-[#01DA7F] selection:text-[#090F1F] md:bg-[#090F1F]">
         <ProvedorMovimento>
           <ProvedorNotificacoes>
             <ProvedorAutenticacao>
               <BarraNavegacao />
-              <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 sm:px-4 sm:py-8">
+              <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 pb-24 sm:px-4 sm:py-6 sm:pb-24">
                 {children}
               </main>
-              <footer className="border-t border-amber-500/10 bg-[#0b0908]/90 py-5 text-center text-xs text-stone-500">
-                <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4">
-                  <span>+18 • Mico Mania • Jogue com responsabilidade</span>
-                  <span>Saldo e prêmios liquidados em Reais (BRL)</span>
-                </div>
-              </footer>
+              <BarraInferior />
             </ProvedorAutenticacao>
           </ProvedorNotificacoes>
         </ProvedorMovimento>

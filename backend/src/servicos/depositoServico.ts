@@ -6,6 +6,7 @@ import {
   FiltroDepositos,
   RepositorioDeposito,
 } from '../modelos/depositoModelo';
+import type { RepositorioIndicacao } from '../modelos/indicacaoModelo';
 import { RepositorioUsuario } from '../modelos/usuarioModelo';
 import { deCentavos, paraCentavos } from '../utilitarios/moeda';
 import { ClienteAsaas } from './asaasCliente';
@@ -16,6 +17,7 @@ export const VALOR_MAXIMO_DEPOSITO_CENTAVOS = 500_000; // R$ 5.000,00
 export interface DependenciasDepositoServico {
   repositorioDeposito: RepositorioDeposito;
   repositorioUsuario: RepositorioUsuario;
+  repositorioIndicacao?: RepositorioIndicacao;
   clienteAsaas: ClienteAsaas;
   asaasWebhookToken: string;
 }
@@ -84,6 +86,7 @@ export function criarDepositoServico(
   const {
     repositorioDeposito,
     repositorioUsuario,
+    repositorioIndicacao,
     clienteAsaas,
     asaasWebhookToken,
   } = dependencias;
@@ -252,6 +255,20 @@ export function criarDepositoServico(
             asaasCobrancaId: paymentId,
             metadadosWebhook: payload,
           });
+
+        if (
+          resultado.encontrado &&
+          !resultado.jaConfirmado &&
+          resultado.deposito &&
+          repositorioIndicacao
+        ) {
+          await repositorioIndicacao.liquidarIndicacaoSeElegivel({
+            indicadoId: resultado.deposito.usuarioId,
+            gatilho: 'PRIMEIRO_DEPOSITO',
+            valorDepositoCentavos: paraCentavos(resultado.deposito.valor),
+            depositoQualificadorId: resultado.deposito.id,
+          });
+        }
 
         return {
           processado: true,

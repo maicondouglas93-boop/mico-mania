@@ -5,10 +5,12 @@ export type VarianteCartao = 'padrao' | 'destaque' | 'rebaixado' | 'feltro';
 export type PreenchimentoCartao = 'nenhum' | 'sm' | 'md' | 'lg';
 
 const ESTILOS_VARIANTE: Record<VarianteCartao, string> = {
-  padrao: 'superficie-mesa border border-[#2a231e]',
-  destaque: 'superficie-ouro border border-amber-400/30',
-  rebaixado: 'bg-[#0d0b09]/90 border border-[#251f1a] shadow-inner',
-  feltro: 'feltro-cassino border-2 border-amber-500/35',
+  padrao:
+    'bg-[#29353D]/95 border border-[#34414D] shadow-[0_12px_30px_-14px_rgba(0,0,0,0.65)]',
+  destaque:
+    'bg-gradient-to-b from-[#2C3942] to-[#162229] border border-[#01DA7F]/35 shadow-[0_16px_38px_-16px_rgba(0,0,0,0.75)]',
+  rebaixado: 'bg-[#121713]/95 border border-[#34414D]/80 shadow-inner',
+  feltro: 'feltro-cassino border-2 border-[#01DA7F]/35',
 };
 
 const ESTILOS_PREENCHIMENTO: Record<PreenchimentoCartao, string> = {

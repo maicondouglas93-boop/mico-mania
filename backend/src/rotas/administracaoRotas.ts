@@ -22,12 +22,18 @@ import {
   criarDepositoControlador,
   esquemaFiltroDepositos,
 } from '../controladores/depositoControlador';
+import {
+  criarIndicacaoControlador,
+  esquemaAtualizarConfiguracaoIndicacao,
+  esquemaFiltroIndicacoesAdmin,
+} from '../controladores/indicacaoControlador';
 import { exigirPapel } from '../intermediarios/autenticacao';
 import { validarRequisicao } from '../intermediarios/validarRequisicao';
 import { AuditoriaServico } from '../servicos/auditoriaServico';
 import { AutenticacaoServico } from '../servicos/autenticacaoServico';
 import { CarteiraServico } from '../servicos/carteiraServico';
 import { DepositoServico } from '../servicos/depositoServico';
+import { IndicacaoServico } from '../servicos/indicacaoServico';
 
 /**
  * Define as rotas administrativas protegidas em /api/administracao.
@@ -38,11 +44,15 @@ export function criarAdministracaoRotas(
   depositoServico: DepositoServico,
   autenticacaoObrigatoria: RequestHandler,
   autenticacaoServico?: AutenticacaoServico,
+  indicacaoServico?: IndicacaoServico,
 ): Router {
   const roteador = Router();
   const controladorSaques = criarAdministracaoControlador(carteiraServico);
   const controladorAuditoria = criarAuditoriaControlador(auditoriaServico);
   const controladorDeposito = criarDepositoControlador(depositoServico);
+  const controladorIndicacao = indicacaoServico
+    ? criarIndicacaoControlador(indicacaoServico)
+    : null;
 
   roteador.use(autenticacaoObrigatoria, exigirPapel('ADMINISTRADOR'));
 
@@ -162,6 +172,25 @@ export function criarAdministracaoRotas(
     validarRequisicao({ consulta: esquemaFiltroDepositos }),
     controladorDeposito.listarDepositosAdmin,
   );
+
+  if (controladorIndicacao) {
+    roteador.get(
+      '/indicacoes/configuracao',
+      controladorIndicacao.obterConfiguracaoAdmin,
+    );
+
+    roteador.patch(
+      '/indicacoes/configuracao',
+      validarRequisicao({ corpo: esquemaAtualizarConfiguracaoIndicacao }),
+      controladorIndicacao.atualizarConfiguracaoAdmin,
+    );
+
+    roteador.get(
+      '/indicacoes',
+      validarRequisicao({ consulta: esquemaFiltroIndicacoesAdmin }),
+      controladorIndicacao.listarIndicacoesAdmin,
+    );
+  }
 
   return roteador;
 }

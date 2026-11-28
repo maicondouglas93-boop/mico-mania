@@ -1,4 +1,8 @@
-import { PrismaClient, Usuario as UsuarioPrisma } from '@prisma/client';
+import { Prisma, PrismaClient, Usuario as UsuarioPrisma } from '@prisma/client';
+import {
+  gerarCodigoIndicacao,
+  normalizarCodigoIndicacao,
+} from '../utilitarios/indicacao';
 import { deCentavos, formatarDecimalBrl, paraCentavos } from '../utilitarios/moeda';
 
 export type PapelUsuarioSistema = 'JOGADOR' | 'ADMINISTRADOR';
@@ -16,6 +20,8 @@ export interface UsuarioRegistro {
   papel: PapelUsuarioSistema;
   ativo: boolean;
   asaasClienteId: string | null;
+  codigoIndicacao: string;
+  indicadoPorId: string | null;
   saldoDisponivelCentavos: number;
   saldoBloqueadoCentavos: number;
   criadoEm: Date;
@@ -33,6 +39,7 @@ export interface UsuarioPublico {
   dataNascimento: string | null;
   papel: PapelUsuarioSistema;
   ativo: boolean;
+  codigoIndicacao: string;
   saldoDisponivel: number;
   saldoBloqueado: number;
   moeda: 'BRL';
@@ -47,12 +54,15 @@ export interface DadosCriacaoUsuario {
   senhaHash: string;
   papel?: PapelUsuarioSistema;
   saldoInicialCentavos?: number;
+  codigoIndicacao?: string;
+  indicadoPorId?: string | null;
 }
 
 export interface RepositorioUsuario {
   buscarPorId(id: string): Promise<UsuarioRegistro | null>;
   buscarPorEmail(email: string): Promise<UsuarioRegistro | null>;
   buscarPorCpf(cpf: string): Promise<UsuarioRegistro | null>;
+  buscarPorCodigoIndicacao(codigoIndicacao: string): Promise<UsuarioRegistro | null>;
   criar(dados: DadosCriacaoUsuario): Promise<UsuarioRegistro>;
 }
 
@@ -70,6 +80,7 @@ export function paraUsuarioPublico(usuario: UsuarioRegistro): UsuarioPublico {
       : null,
     papel: usuario.papel,
     ativo: usuario.ativo,
+    codigoIndicacao: usuario.codigoIndicacao,
     saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
     saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
     moeda: 'BRL',
@@ -88,6 +99,8 @@ function mapearUsuarioPrisma(registro: UsuarioPrisma): UsuarioRegistro {
     papel: registro.papel,
     ativo: registro.ativo,
     asaasClienteId: registro.asaasClienteId,
+    codigoIndicacao: registro.codigoIndicacao,
+    indicadoPorId: registro.indicadoPorId,
     saldoDisponivelCentavos: paraCentavos(registro.saldoDisponivel),
     saldoBloqueadoCentavos: paraCentavos(registro.saldoBloqueado),
     criadoEm: registro.criadoEm,
@@ -117,21 +130,56 @@ export function criarRepositorioUsuarioPrisma(
       return registro ? mapearUsuarioPrisma(registro) : null;
     },
 
-    async criar(dados) {
-      const registro = await prisma.usuario.create({
-        data: {
-          nomeCompleto: dados.nomeCompleto,
-          email: dados.email,
-          cpf: dados.cpf,
-          dataNascimento: dados.dataNascimento,
-          senhaHash: dados.senhaHash,
-          papel: dados.papel ?? 'JOGADOR',
-          saldoDisponivel: formatarDecimalBrl(dados.saldoInicialCentavos ?? 0),
-          saldoBloqueado: '0.00',
-        },
+    async buscarPorCodigoIndicacao(codigoIndicacao) {
+      const codigoNormalizado = normalizarCodigoIndicacao(codigoIndicacao);
+      if (!codigoNormalizado) return null;
+      const registro = await prisma.usuario.findUnique({
+        where: { codigoIndicacao: codigoNormalizado },
       });
+      return registro ? mapearUsuarioPrisma(registro) : null;
+    },
 
-      return mapearUsuarioPrisma(registro);
+    async criar(dados) {
+      let ultimoErro: unknown;
+
+      for (let tentativa = 0; tentativa < 5; tentativa += 1) {
+        const codigo =
+          tentativa === 0 && dados.codigoIndicacao
+            ? normalizarCodigoIndicacao(dados.codigoIndicacao)
+            : gerarCodigoIndicacao();
+
+        try {
+          const registro = await prisma.usuario.create({
+            data: {
+              nomeCompleto: dados.nomeCompleto,
+              email: dados.email,
+              cpf: dados.cpf,
+              dataNascimento: dados.dataNascimento,
+              senhaHash: dados.senhaHash,
+              papel: dados.papel ?? 'JOGADOR',
+              codigoIndicacao: codigo,
+              indicadoPorId: dados.indicadoPorId ?? null,
+              saldoDisponivel: formatarDecimalBrl(dados.saldoInicialCentavos ?? 0),
+              saldoBloqueado: '0.00',
+            },
+          });
+
+          return mapearUsuarioPrisma(registro);
+        } catch (erro) {
+          ultimoErro = erro;
+          const colisaoCodigo =
+            erro instanceof Prisma.PrismaClientKnownRequestError &&
+            erro.code === 'P2002' &&
+            Array.isArray(erro.meta?.target) &&
+            erro.meta.target.includes('codigo_indicacao');
+
+          if (!colisaoCodigo || dados.codigoIndicacao) {
+            throw erro;
+          }
+        }
+      }
+
+      throw ultimoErro;
     },
   };
 }

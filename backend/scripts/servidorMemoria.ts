@@ -9,6 +9,7 @@ import { obterRegrasCampoMinado } from '../src/utilitarios/campoMinado';
 import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { paraCentavos } from '../src/utilitarios/moeda';
+import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
 import { obterRegrasTigreDaSorte } from '../src/utilitarios/tigreDaSorte';
@@ -194,6 +195,22 @@ async function iniciarServidorMemoria(): Promise<void> {
       apostaMinimaCentavos: Math.round(regrasCrash.limitesAposta.minima * 100),
       apostaMaximaCentavos: Math.round(regrasCrash.limitesAposta.maxima * 100),
       parametros: regrasCrash as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('PLINKO')) {
+    const regrasPlinko = obterRegrasPlinko();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'PLINKO',
+      nomeExibicao: regrasPlinko.nomeExibicao,
+      descricaoRegras: regrasPlinko.descricaoRegras,
+      rtpTeoricoPercentual: regrasPlinko.rtpTeoricoAlvoPercentual,
+      margemCasaPercentual: regrasPlinko.margemCasaAlvoPercentual,
+      apostaMinimaCentavos: Math.round(regrasPlinko.limitesAposta.minima * 100),
+      apostaMaximaCentavos: Math.round(regrasPlinko.limitesAposta.maxima * 100),
+      parametros: regrasPlinko as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });

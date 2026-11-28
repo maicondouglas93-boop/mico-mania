@@ -47,7 +47,6 @@ import {
   formatarBrl,
   formatarDataHora,
   formatarMultiplicador,
-  formatarPercentual,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import {
@@ -117,7 +116,6 @@ export default function PaginaCrashFoguete() {
   const taxaCrescimento = regras?.taxaCrescimentoPorSeg ?? 0.14;
   const apostaMinima = regras?.limitesAposta.minima ?? 1;
   const apostaMaxima = regras?.limitesAposta.maxima ?? 500;
-  const rtpAtivo = regras?.rtpTeoricoPercentual ?? 90;
   const emVoo = partidaAtual?.status === 'EM_VOO';
 
   const autoCashoutNumerico = useMemo(() => {
@@ -485,7 +483,7 @@ export default function PaginaCrashFoguete() {
                 {regras?.nomeExibicao || 'Crash Foguete'}
               </h1>
               <p className="text-[11px] text-[#9e9386]">
-                RTP {formatarPercentual(rtpAtivo, 2)} • Saia antes da explosão
+                Saia antes da explosão
               </p>
             </div>
           </div>
@@ -529,8 +527,7 @@ export default function PaginaCrashFoguete() {
                 <Esqueleto className="mt-1.5 h-4 w-64" />
               ) : (
                 <p className="text-xs text-[#9e9386]">
-                  Saia antes da explosão • RTP {formatarPercentual(rtpAtivo, 2)} • Margem{' '}
-                  {formatarPercentual(regras?.margemCasaPercentual ?? 10, 2)}
+                  Multiplicador em tempo real • Saia antes da explosão
                 </p>
               )}
             </div>
@@ -542,7 +539,7 @@ export default function PaginaCrashFoguete() {
             onClick={() => setModalRegrasAberto(true)}
           >
             <BookOpen className="h-4 w-4 text-amber-300" aria-hidden="true" />
-            Regras e Probabilidades
+            Regras do Jogo
           </Botao>
         </div>
       </div>
@@ -1012,11 +1009,11 @@ export default function PaginaCrashFoguete() {
         )}
       </Cartao>
 
-      {/* Modal de Regras e Probabilidades */}
+      {/* Modal de Regras */}
       <Modal
         aberto={modalRegrasAberto}
         aoFechar={() => setModalRegrasAberto(false)}
-        titulo="Regras e Probabilidades — Crash Foguete"
+        titulo="Regras — Crash Foguete"
         larguraMaxClass="max-w-2xl"
       >
         <div className="space-y-5 text-xs text-[#d4cabd]">
@@ -1024,8 +1021,7 @@ export default function PaginaCrashFoguete() {
             O multiplicador começa em <strong>1,00×</strong> e cresce
             exponencialmente ao longo do tempo. Retire manualmente a partir de{' '}
             <strong>1,01×</strong> ou configure um <strong>Auto-Cashout</strong>{' '}
-            para sacar automaticamente antes do ponto de explosão. O RTP teórico
-            configurado é <strong>{formatarPercentual(rtpAtivo, 2)}</strong>.
+            para sacar automaticamente antes do ponto de explosão.
           </p>
 
           <div className="rounded-xl border border-[#2a231e] bg-[#0d0b09] p-3.5">
@@ -1040,33 +1036,6 @@ export default function PaginaCrashFoguete() {
               . Ao término do voo, a semente é revelada para auditoria.
             </p>
           </div>
-
-          {regras && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#26201b] text-[#9e9386]">
-                    <th className="py-2 pr-3 font-medium">Alvo de Saque</th>
-                    <th className="py-2 text-right font-medium">
-                      Probabilidade de Atingir
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#221c17]">
-                  {regras.tabelaProbabilidades.map((linha) => (
-                    <tr key={linha.alvo}>
-                      <td className="tabular-nums py-2 pr-3 font-mono font-semibold text-amber-300">
-                        {formatarMultiplicador(linha.alvo)}
-                      </td>
-                      <td className="tabular-nums py-2 text-right font-mono text-emerald-400">
-                        {formatarPercentual(linha.probabilidadePercentual, 2)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </div>
       </Modal>
     </div>

@@ -6,16 +6,20 @@ import { usePathname } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDownToLine,
   Bomb,
   Crown,
   Dices,
   Disc3,
   Flame,
+  Gift,
   LayoutGrid,
   LogOut,
   Menu,
   Plus,
+  QrCode,
   Rocket,
+  Sparkles,
   Volume2,
   VolumeX,
   Wallet,
@@ -27,40 +31,59 @@ import { formatarBrl } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import { alternarSom, somEstaAtivo, tocarCliqueBotao } from '@/utilitarios/somJogo';
 
-const LINKS_NAVEGACAO = [
-  { href: '/', rotulo: 'Salão', icone: LayoutGrid },
+const JOGOS_DRAWER = [
   {
     href: '/jogos/tigre-da-sorte',
-    rotulo: 'Tigre da Sorte',
-    rotuloCurto: 'Tigre',
+    rotulo: 'Tigre 3×3',
+    imagem: '/imagens/jogo-tigre-da-sorte.jpg',
     icone: Flame,
   },
   {
     href: '/jogos/crash',
-    rotulo: 'Crash Foguete',
-    rotuloCurto: 'Crash',
+    rotulo: 'Crash',
+    imagem: '/imagens/jogo-crash.jpg',
     icone: Rocket,
   },
   {
+    href: '/jogos/plinko',
+    rotulo: 'Plinko',
+    imagem: '/imagens/jogo-plinko.jpg',
+    icone: Sparkles,
+  },
+  {
     href: '/jogos/campo-minado',
-    rotulo: 'Campo Minado',
-    rotuloCurto: 'Minas',
+    rotulo: 'Minas 5×5',
+    imagem: '/imagens/jogo-campo-minado.jpg',
     icone: Bomb,
   },
   {
     href: '/jogos/caca-niquel',
     rotulo: 'Slots 777',
-    rotuloCurto: 'Slots',
+    imagem: '/imagens/jogo-caca-niquel.jpg',
     icone: Crown,
   },
-  { href: '/jogos/roleta', rotulo: 'Roleta', icone: Disc3 },
+  {
+    href: '/jogos/roleta',
+    rotulo: 'Roleta',
+    imagem: '/imagens/jogo-roleta-europeia.jpg',
+    icone: Disc3,
+  },
   {
     href: '/jogos/dado-justo',
     rotulo: 'Dado Justo',
-    rotuloCurto: 'Dado',
+    imagem: '/imagens/jogo-dado-justo.jpg',
     icone: Dices,
   },
-  { href: '/carteira', rotulo: 'Carteira', icone: Wallet },
+];
+
+const ATALHOS_DRAWER = [
+  { href: '/indicacoes', rotulo: 'Indique & Ganhe', icone: Gift, destaque: true },
+  { href: '/carteira', rotulo: 'Depósito Pix', icone: QrCode, destaque: false },
+  { href: '/carteira', rotulo: 'Saque Pix', icone: ArrowDownToLine, destaque: false },
+  { href: '/jogos/tigre-da-sorte', rotulo: 'Tigre 3×3', icone: Flame, destaque: false },
+  { href: '/jogos/crash', rotulo: 'Crash Foguete', icone: Rocket, destaque: false },
+  { href: '/jogos/plinko', rotulo: 'Plinko Mico', icone: Sparkles, destaque: false },
+  { href: '/jogos/campo-minado', rotulo: 'Campo Minado', icone: Bomb, destaque: false },
 ];
 
 function obterIniciais(nomeCompleto: string): string {
@@ -81,6 +104,8 @@ export function BarraNavegacao() {
     chave: number;
   } | null>(null);
   const saldoAnteriorRef = useRef<number | null>(null);
+
+  const ehLobby = caminhoAtual === '/';
 
   useEffect(() => {
     setSomAtivo(somEstaAtivo());
@@ -135,196 +160,31 @@ export function BarraNavegacao() {
     setSomAtivo(proximo);
   }
 
-  function alternarMenuMobile() {
+  function alternarMenuLateral() {
     tocarCliqueBotao();
     setMenuAberto((atual) => !atual);
   }
 
   const iniciais = usuario ? obterIniciais(usuario.nomeCompleto) : '';
-  const primeiroNome = usuario ? usuario.nomeCompleto.trim().split(/\s+/)[0] : '';
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#251f1a] bg-[#0d0b09]/92 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-2.5">
-          <div className="flex shrink-0 items-center gap-3 xl:gap-5">
-            <Link
-              href="/"
-              onClick={() => tocarCliqueBotao()}
-              className="group flex shrink-0 items-center gap-2 rounded-xl text-base font-extrabold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:text-lg"
-            >
-              <Image
-                src="/imagens/mico-mania.jpg"
-                alt="Mascote Mico Mania"
-                width={38}
-                height={38}
-                className="h-9 w-9 rounded-xl object-cover ring-1 ring-amber-400/60 transition group-hover:scale-105"
-              />
-              <span className="font-[family-name:var(--font-display)] tracking-tight">
-                <span className="text-amber-400">Mico</span>{' '}
-                <span className="text-[#f6f1e9]">Mania</span>
-              </span>
-            </Link>
-
-            <nav aria-label="Navegação principal" className="hidden items-center gap-0.5 lg:flex xl:gap-1">
-              {LINKS_NAVEGACAO.map((item) => {
-                const Icone = item.icone;
-                const ativo =
-                  item.href === '/'
-                    ? caminhoAtual === '/'
-                    : caminhoAtual.startsWith(item.href);
-
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={ativo ? 'page' : undefined}
-                    onClick={() => tocarCliqueBotao()}
-                    className={cn(
-                      'flex items-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-medium transition xl:gap-1.5 xl:px-2 xl:text-[13px]',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75',
-                      ativo
-                        ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/35'
-                        : 'text-[#c9beb0] hover:bg-white/[0.05] hover:text-white',
-                    )}
-                  >
-                    <Icone
-                      className="hidden h-3.5 w-3.5 shrink-0 xl:block"
-                      aria-hidden="true"
-                    />
-                    <span>{item.rotuloCurto ?? item.rotulo}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
+      <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
+        <div
+          className={cn(
+            'mx-auto flex h-14 items-center justify-between gap-2 border-b border-[#34414D] bg-[#29353D] px-3',
+            ehLobby ? 'max-w-[520px] md:border-x md:border-[#34414D]/60' : 'max-w-6xl sm:px-4',
+          )}
+        >
+          {/* Esquerda: Botão Hambúrguer + Logotipo */}
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
-              onClick={lidarComAlternarSom}
-              title={somAtivo ? 'Silenciar efeitos sonoros' : 'Ativar efeitos sonoros'}
-              aria-label={somAtivo ? 'Silenciar efeitos sonoros' : 'Ativar efeitos sonoros'}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#322a24] bg-[#16120f] text-[#c9beb0] transition hover:border-amber-400/45 hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 max-[400px]:hidden"
-            >
-              {somAtivo ? (
-                <Volume2 className="h-4 w-4 text-amber-300" aria-hidden="true" />
-              ) : (
-                <VolumeX className="h-4 w-4 text-[#7c7267]" aria-hidden="true" />
-              )}
-            </button>
-
-            {carregando ? (
-              <Esqueleto className="h-9 w-36 rounded-xl" />
-            ) : usuario ? (
-              <>
-                <div className="relative flex items-center gap-2 rounded-xl border border-[#2f2721] bg-[#16120f] p-1 pl-2.5 transition hover:border-amber-400/35 sm:pl-3">
-                  <Link
-                    href="/carteira"
-                    className="flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
-                  >
-                    <div>
-                      <span className="block text-[9px] font-semibold uppercase tracking-wider text-[#9e9386]">
-                        Saldo
-                      </span>
-                      <span className="tabular-nums font-mono text-xs font-bold text-emerald-400 sm:text-sm">
-                        {formatarBrl(usuario.saldoDisponivel)}
-                      </span>
-                    </div>
-                    {usuario.saldoBloqueado > 0 && (
-                      <div className="hidden border-l border-[#2c2520] pl-2.5 sm:block">
-                        <span className="block text-[9px] uppercase tracking-wider text-[#9e9386]">
-                          Em saque
-                        </span>
-                        <span className="tabular-nums font-mono text-xs font-medium text-amber-300">
-                          {formatarBrl(usuario.saldoBloqueado)}
-                        </span>
-                      </div>
-                    )}
-                  </Link>
-
-                  <Link
-                    href="/carteira"
-                    aria-label="Depositar via Pix"
-                    onClick={() => tocarCliqueBotao()}
-                    className={classesBotao({
-                      variante: 'primario',
-                      tamanho: 'sm',
-                      className: 'h-7 px-2 text-xs sm:px-2.5',
-                    })}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Pix</span>
-                  </Link>
-
-                  {deltaSaldo && (
-                    <span
-                      key={deltaSaldo.chave}
-                      className={cn(
-                        'anim-subir-delta pointer-events-none absolute -bottom-7 left-3 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold shadow-lg',
-                        deltaSaldo.valor > 0
-                          ? 'bg-emerald-500 text-stone-950'
-                          : 'bg-[#1b1714] text-stone-200 ring-1 ring-[#3a3129]',
-                      )}
-                    >
-                      {deltaSaldo.valor > 0 ? '+' : ''}
-                      {formatarBrl(deltaSaldo.valor)}
-                    </span>
-                  )}
-                </div>
-
-                <div className="hidden items-center gap-2 md:flex">
-                  <div
-                    title={usuario.nomeCompleto}
-                    className="flex items-center gap-2 rounded-lg border border-[#2a231e] bg-[#14100e] px-2 py-1"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400/15 font-mono text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/30"
-                    >
-                      {iniciais}
-                    </span>
-                    <span className="hidden max-w-[90px] truncate text-xs font-medium text-[#e5ddd2] xl:inline">
-                      {primeiroNome}
-                    </span>
-                  </div>
-
-                  <Botao
-                    variante="secundario"
-                    tamanho="sm"
-                    onClick={() => void sair()}
-                    aria-label="Sair da conta"
-                    className="h-9 px-2.5 hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-200"
-                  >
-                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden xl:inline">Sair</span>
-                  </Botao>
-                </div>
-              </>
-            ) : (
-              <div className="hidden items-center gap-2 md:flex">
-                <Link
-                  href="/entrar"
-                  className={classesBotao({ variante: 'secundario', tamanho: 'sm', className: 'h-9' })}
-                >
-                  Entrar
-                </Link>
-                <Link
-                  href="/cadastro"
-                  className={classesBotao({ variante: 'primario', tamanho: 'sm', className: 'h-9' })}
-                >
-                  Criar Conta
-                </Link>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={alternarMenuMobile}
+              onClick={alternarMenuLateral}
               aria-label={menuAberto ? 'Fechar menu' : 'Abrir menu'}
               aria-expanded={menuAberto}
               aria-controls="menu-mobile-jogador"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-[#16120f] text-amber-200 transition hover:border-amber-400/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 lg:hidden"
+              className="inline-flex h-9 w-10 shrink-0 items-center justify-center rounded-lg border border-[#34414D] bg-[#162229] text-white transition hover:border-[#01DA7F] hover:text-[#01DA7F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#01DA7F]/75"
             >
               {menuAberto ? (
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -332,10 +192,94 @@ export function BarraNavegacao() {
                 <Menu className="h-5 w-5" aria-hidden="true" />
               )}
             </button>
+
+            <Link
+              href="/"
+              onClick={() => tocarCliqueBotao()}
+              className="group flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#01DA7F]/75"
+            >
+              <Image
+                src="/imagens/mico-mania.jpg"
+                alt="Mascote Mico Mania"
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-[#01DA7F]/60"
+              />
+              <span className="truncate font-[family-name:var(--font-display)] text-base font-extrabold tracking-tight sm:text-lg">
+                <span className="text-[#D5F108]">MICO</span>{' '}
+                <span className="text-white">MANIA</span>
+              </span>
+            </Link>
+          </div>
+
+          {/* Direita: Entrar/Registro ou Saldo/+Pix */}
+          <div className="flex shrink-0 items-center gap-2">
+            {carregando ? (
+              <Esqueleto className="h-9 w-36 rounded-lg" />
+            ) : usuario ? (
+              <div className="relative flex items-center gap-1.5 rounded-lg border border-[#34414D] bg-[#121713] p-1 pl-2.5">
+                <Link
+                  href="/carteira"
+                  className="flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#01DA7F]/75"
+                >
+                  <div>
+                    <span className="block text-[9px] font-semibold uppercase leading-none tracking-wider text-white/50">
+                      Saldo
+                    </span>
+                    <span className="tabular-nums font-mono text-xs font-bold text-[#D5F108] sm:text-sm">
+                      {formatarBrl(usuario.saldoDisponivel)}
+                    </span>
+                  </div>
+                </Link>
+
+                <Link
+                  href="/carteira"
+                  aria-label="Depositar via Pix"
+                  onClick={() => tocarCliqueBotao()}
+                  className="inline-flex h-7 items-center gap-1 rounded-md bg-[#01DA7F] px-2.5 text-xs font-extrabold text-[#090F1F] transition hover:brightness-105"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Pix</span>
+                </Link>
+
+                {deltaSaldo && (
+                  <span
+                    key={deltaSaldo.chave}
+                    className={cn(
+                      'anim-subir-delta pointer-events-none absolute -bottom-7 left-2 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold shadow-lg',
+                      deltaSaldo.valor > 0
+                        ? 'bg-[#01DA7F] text-[#090F1F]'
+                        : 'bg-[#29353D] text-white ring-1 ring-[#34414D]',
+                    )}
+                  >
+                    {deltaSaldo.valor > 0 ? '+' : ''}
+                    {formatarBrl(deltaSaldo.valor)}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/entrar"
+                  onClick={() => tocarCliqueBotao()}
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-[#D5F108] px-3 text-xs font-extrabold text-[#090F1F] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D5F108]"
+                >
+                  Entrar
+                </Link>
+                <Link
+                  href="/cadastro"
+                  onClick={() => tocarCliqueBotao()}
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-[#01DA7F] px-3 text-xs font-extrabold text-[#090F1F] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#01DA7F]"
+                >
+                  Registro
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </header>
 
+      {/* Drawer Lateral Esquerdo em Overlay */}
       <AnimatePresence>
         {menuAberto && (
           <div
@@ -343,7 +287,7 @@ export function BarraNavegacao() {
             role="dialog"
             aria-modal="true"
             aria-label="Menu principal"
-            className="fixed inset-0 z-50 flex justify-end lg:hidden"
+            className="fixed inset-0 z-50 flex justify-start"
           >
             <motion.div
               initial={{ opacity: 0 }}
@@ -356,47 +300,160 @@ export function BarraNavegacao() {
             />
 
             <motion.aside
-              initial={{ x: '100%' }}
+              initial={{ x: '-100%' }}
               animate={{ x: 0 }}
-              exit={{ x: '100%' }}
+              exit={{ x: '-100%' }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between border-l border-[#2d251f] bg-[#120f0d] p-5 shadow-2xl"
+              className="relative z-10 flex h-full w-[320px] max-w-[90vw] flex-col justify-between overflow-y-auto border-r border-[#34414D] bg-[#162229] p-4 shadow-2xl"
             >
-              <div className="space-y-6">
-                <div className="flex items-center justify-between border-b border-[#26201b] pb-4">
-                  <Link
-                    href="/"
-                    onClick={() => {
-                      tocarCliqueBotao();
-                      setMenuAberto(false);
-                    }}
-                    className="flex items-center gap-2.5 font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
-                  >
-                    <Image
-                      src="/imagens/mico-mania.jpg"
-                      alt="Mascote Mico Mania"
-                      width={34}
-                      height={34}
-                      className="h-8 w-8 rounded-lg object-cover ring-1 ring-amber-400/60"
-                    />
-                    <span className="font-[family-name:var(--font-display)] text-base">
-                      <span className="text-amber-400">Mico</span>{' '}
-                      <span className="text-[#f6f1e9]">Mania</span>
-                    </span>
-                  </Link>
+              <div className="space-y-4">
+                {/* Topo do Drawer */}
+                <div className="flex items-center justify-between border-b border-[#34414D] pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setMenuAberto(false)}
+                      aria-label="Fechar menu"
+                      className="rounded-lg border border-[#34414D] bg-[#29353D] p-1.5 text-white transition hover:border-[#01DA7F]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <Link
+                      href="/"
+                      onClick={() => {
+                        tocarCliqueBotao();
+                        setMenuAberto(false);
+                      }}
+                      className="font-[family-name:var(--font-display)] text-base font-extrabold"
+                    >
+                      <span className="text-[#D5F108]">MICO</span>{' '}
+                      <span className="text-white">MANIA</span>
+                    </Link>
+                  </div>
 
                   <button
                     type="button"
-                    onClick={() => setMenuAberto(false)}
-                    aria-label="Fechar menu"
-                    className="rounded-lg border border-[#322a24] bg-[#181411] p-1.5 text-[#c9beb0] transition hover:border-amber-400/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
+                    onClick={lidarComAlternarSom}
+                    aria-label={somAtivo ? 'Silenciar efeitos sonoros' : 'Ativar efeitos sonoros'}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#34414D] bg-[#29353D] text-white/80 hover:border-[#01DA7F] hover:text-[#01DA7F]"
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
+                    {somAtivo ? (
+                      <Volume2 className="h-4 w-4 text-[#01DA7F]" aria-hidden="true" />
+                    ) : (
+                      <VolumeX className="h-4 w-4 text-white/40" aria-hidden="true" />
+                    )}
                   </button>
                 </div>
 
-                <nav aria-label="Menu mobile" className="space-y-1.5">
-                  {LINKS_NAVEGACAO.map((item) => {
+                {/* Bloco Conta */}
+                {usuario ? (
+                  <div className="flex items-center gap-3 rounded-xl border border-[#34414D] bg-[#29353D] p-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#01DA7F]/20 font-mono text-xs font-bold text-[#01DA7F] ring-1 ring-[#01DA7F]/45"
+                    >
+                      {iniciais}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-white">
+                        {usuario.nomeCompleto}
+                      </p>
+                      <p className="tabular-nums mt-0.5 font-mono text-xs font-bold text-[#D5F108]">
+                        {formatarBrl(usuario.saldoDisponivel)}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href="/entrar"
+                      onClick={() => setMenuAberto(false)}
+                      className="inline-flex h-10 items-center justify-center rounded-lg bg-[#D5F108] text-xs font-extrabold text-[#090F1F]"
+                    >
+                      Entrar
+                    </Link>
+                    <Link
+                      href="/cadastro"
+                      onClick={() => setMenuAberto(false)}
+                      className="inline-flex h-10 items-center justify-center rounded-lg bg-[#01DA7F] text-xs font-extrabold text-[#090F1F]"
+                    >
+                      Registro
+                    </Link>
+                  </div>
+                )}
+
+                {/* Card Popular (Miniaturas dos Jogos) */}
+                <div className="rounded-xl border border-[#34414D] bg-[#29353D] p-3">
+                  <div className="mb-2.5 flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-white">
+                      <Flame className="h-3.5 w-3.5 text-[#01DA7F]" aria-hidden="true" />
+                      Popular • Jogos Originais
+                    </span>
+                    <span className="font-mono text-[11px] text-[#01DA7F]">
+                      {JOGOS_DRAWER.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {JOGOS_DRAWER.map((j) => (
+                      <Link
+                        key={j.href}
+                        href={j.href}
+                        onClick={() => {
+                          tocarCliqueBotao();
+                          setMenuAberto(false);
+                        }}
+                        className="group overflow-hidden rounded-lg border border-[#34414D] bg-[#121713] transition hover:border-[#01DA7F]"
+                      >
+                        <div className="relative aspect-square w-full">
+                          <Image
+                            src={j.imagem}
+                            alt={j.rotulo}
+                            fill
+                            sizes="90px"
+                            className="object-cover transition group-hover:scale-105"
+                          />
+                        </div>
+                        <span className="block truncate px-1 py-1 text-center text-[10px] font-semibold text-white/90">
+                          {j.rotulo}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Grade 2x3 de Atalhos */}
+                <div className="grid grid-cols-2 gap-2">
+                  {ATALHOS_DRAWER.map((item) => {
+                    const Icone = item.icone;
+                    return (
+                      <Link
+                        key={`${item.href}-${item.rotulo}`}
+                        href={item.href}
+                        onClick={() => {
+                          tocarCliqueBotao();
+                          setMenuAberto(false);
+                        }}
+                        className={cn(
+                          'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition',
+                          item.destaque
+                            ? 'border-[#01DA7F]/50 bg-[#01DA7F]/15 text-[#3EFFAE]'
+                            : 'border-[#34414D] bg-[#29353D] text-white/90 hover:border-[#01DA7F]',
+                        )}
+                      >
+                        <Icone className="h-4 w-4 shrink-0 text-[#01DA7F]" aria-hidden="true" />
+                        <span className="truncate">{item.rotulo}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+
+                {/* Navegação Rápida */}
+                <nav aria-label="Links principais" className="space-y-1">
+                  {[
+                    { href: '/', rotulo: 'Salão de Jogos', icone: LayoutGrid },
+                    { href: '/indicacoes', rotulo: 'Indique e Ganhe', icone: Gift },
+                    { href: '/carteira', rotulo: 'Carteira & Pix', icone: Wallet },
+                  ].map((item) => {
                     const Icone = item.icone;
                     const ativo =
                       item.href === '/'
@@ -413,10 +470,10 @@ export function BarraNavegacao() {
                           setMenuAberto(false);
                         }}
                         className={cn(
-                          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75',
+                          'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition',
                           ativo
-                            ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/35'
-                            : 'text-[#e5ddd2] hover:bg-white/[0.05] hover:text-white',
+                            ? 'bg-[#01DA7F]/15 text-[#01DA7F] ring-1 ring-[#01DA7F]/40'
+                            : 'text-white/80 hover:bg-[#29353D] hover:text-white',
                         )}
                       >
                         <Icone className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -427,52 +484,9 @@ export function BarraNavegacao() {
                 </nav>
               </div>
 
-              <div className="space-y-3 border-t border-[#26201b] pt-4">
-                <button
-                  type="button"
-                  onClick={lidarComAlternarSom}
-                  className="flex w-full items-center justify-between rounded-xl border border-[#2a231e] bg-[#0d0b09] px-3.5 py-2.5 text-xs font-medium text-[#d4cabd] transition hover:border-amber-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
-                >
-                  <span>Efeitos sonoros</span>
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-amber-300">
-                    {somAtivo ? (
-                      <>
-                        <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Ligado
-                      </>
-                    ) : (
-                      <>
-                        <VolumeX className="h-3.5 w-3.5 text-[#7c7267]" aria-hidden="true" />
-                        Silenciado
-                      </>
-                    )}
-                  </span>
-                </button>
-
+              <div className="mt-4 space-y-2 border-t border-[#34414D] pt-3">
                 {usuario ? (
                   <>
-                    <div className="flex items-center gap-3 rounded-xl border border-[#2a231e] bg-[#0d0b09] p-3">
-                      <span
-                        aria-hidden="true"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/15 font-mono text-xs font-bold text-amber-300 ring-1 ring-amber-400/30"
-                      >
-                        {iniciais}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[#f6f1e9]">
-                          {usuario.nomeCompleto}
-                        </p>
-                        <p className="tabular-nums mt-0.5 font-mono text-xs text-emerald-400">
-                          Disponível: {formatarBrl(usuario.saldoDisponivel)}
-                        </p>
-                        {usuario.saldoBloqueado > 0 && (
-                          <p className="tabular-nums font-mono text-[11px] text-amber-300">
-                            Em saque: {formatarBrl(usuario.saldoBloqueado)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
                     <Link
                       href="/carteira"
                       onClick={() => {
@@ -503,30 +517,9 @@ export function BarraNavegacao() {
                     </Botao>
                   </>
                 ) : (
-                  <div className="grid gap-2">
-                    <Link
-                      href="/entrar"
-                      onClick={() => setMenuAberto(false)}
-                      className={classesBotao({
-                        variante: 'secundario',
-                        tamanho: 'md',
-                        larguraTotal: true,
-                      })}
-                    >
-                      Entrar
-                    </Link>
-                    <Link
-                      href="/cadastro"
-                      onClick={() => setMenuAberto(false)}
-                      className={classesBotao({
-                        variante: 'primario',
-                        tamanho: 'md',
-                        larguraTotal: true,
-                      })}
-                    >
-                      Criar Conta (+18)
-                    </Link>
-                  </div>
+                  <p className="text-center text-[11px] text-white/50">
+                    +18 • Saldo e prêmios em Reais (BRL)
+                  </p>
                 )}
               </div>
             </motion.aside>

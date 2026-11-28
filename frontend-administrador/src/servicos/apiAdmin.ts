@@ -86,7 +86,8 @@ export type TipoJogo =
   | 'CACA_NIQUEL'
   | 'TIGRE_DA_SORTE'
   | 'CAMPO_MINADO'
-  | 'CRASH_FOGUETE';
+  | 'CRASH_FOGUETE'
+  | 'PLINKO';
 
 export interface ResumoAuditoriaPlataforma {
   totalUsuarios: number;
@@ -608,6 +609,89 @@ export function listarDepositosAdmin(
   params.set('limite', String(filtro.limite ?? 30));
 
   return requisitarAdmin(`/api/administracao/depositos?${params.toString()}`, {
+    token,
+  });
+}
+
+export type GatilhoBonusIndicacao = 'PRIMEIRO_DEPOSITO' | 'CADASTRO';
+export type StatusIndicacao = 'PENDENTE' | 'CREDITADO' | 'CANCELADO';
+
+export interface ConfiguracaoIndicacaoAdmin {
+  id: string;
+  ativa: boolean;
+  valorBonusIndicador: number;
+  valorBonusIndicado: number;
+  depositoMinimo: number;
+  gatilho: GatilhoBonusIndicacao;
+  atualizadoPorId: string | null;
+  atualizadoEm: string;
+}
+
+export interface IndicacaoAdminRegistro {
+  id: string;
+  indicadorId: string;
+  nomeIndicador: string;
+  emailIndicador: string;
+  indicadoId: string;
+  nomeIndicado: string;
+  emailIndicado: string;
+  codigoUtilizado: string;
+  status: StatusIndicacao;
+  gatilhoAplicado: GatilhoBonusIndicacao | null;
+  valorBonusIndicador: number;
+  valorBonusIndicado: number;
+  depositoQualificadorId: string | null;
+  creditadoEm: string | null;
+  criadoEm: string;
+}
+
+export interface ResumoIndicacoesAdmin {
+  totalIndicacoes: number;
+  totalCreditadas: number;
+  totalPendentes: number;
+  totalPagoIndicadores: number;
+  totalPagoIndicados: number;
+  totalPagoGeral: number;
+}
+
+export function obterConfiguracaoIndicacaoAdmin(
+  token: string,
+): Promise<{ configuracao: ConfiguracaoIndicacaoAdmin }> {
+  return requisitarAdmin('/api/administracao/indicacoes/configuracao', {
+    token,
+  });
+}
+
+export function atualizarConfiguracaoIndicacaoAdmin(
+  token: string,
+  dados: {
+    ativa: boolean;
+    valorBonusIndicador: number;
+    valorBonusIndicado: number;
+    depositoMinimo: number;
+    gatilho: GatilhoBonusIndicacao;
+  },
+): Promise<{ configuracao: ConfiguracaoIndicacaoAdmin }> {
+  return requisitarAdmin('/api/administracao/indicacoes/configuracao', {
+    metodo: 'PATCH',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarIndicacoesAdmin(
+  token: string,
+  filtro: { status?: StatusIndicacao; pagina?: number; limite?: number } = {},
+): Promise<{
+  resumo: ResumoIndicacoesAdmin;
+  indicacoes: ResultadoPaginado<IndicacaoAdminRegistro>;
+}> {
+  const params = new URLSearchParams();
+  if (filtro.status) params.set('status', filtro.status);
+  params.set('pagina', String(filtro.pagina ?? 1));
+  params.set('limite', String(filtro.limite ?? 30));
+
+  return requisitarAdmin(`/api/administracao/indicacoes?${params.toString()}`, {
     token,
   });
 }

@@ -16,17 +16,17 @@ export type TamanhoBotao = 'sm' | 'md' | 'lg' | 'icone';
 
 const ESTILOS_VARIANTE: Record<VarianteBotao, string> = {
   primario:
-    'bg-gradient-to-b from-[#f7c948] via-[#f0b429] to-[#d99116] text-stone-950 font-bold shadow-[0_10px_24px_-10px_rgba(245,184,46,0.5)] border border-amber-300/40 hover:brightness-105',
+    'bg-[#01DA7F] text-[#090F1F] font-bold shadow-[0_8px_20px_-8px_rgba(1,218,127,0.55)] border border-[#3EFFAE]/40 hover:brightness-105',
   jogo:
-    'bg-gradient-to-r from-[#f59e0b] to-[#dc4c24] text-stone-950 font-extrabold shadow-[0_12px_28px_-10px_rgba(224,79,38,0.55)] border border-amber-300/35 hover:brightness-105',
+    'bg-gradient-to-r from-[#01DA7F] via-[#3EFFAE] to-[#9BE308] text-[#090F1F] font-extrabold shadow-[0_10px_24px_-8px_rgba(1,218,127,0.5)] border border-[#D5F108]/35 hover:brightness-105',
   secundario:
-    'bg-[#1b1714] text-[#f6f1e9] font-semibold border border-[#322b25] hover:border-amber-400/45 hover:bg-[#231d19]',
+    'bg-[#29353D] text-white font-semibold border border-[#34414D] hover:border-[#01DA7F]/60 hover:bg-[#2C3942]',
   fantasma:
-    'bg-transparent text-stone-300 font-medium border border-transparent hover:bg-white/[0.06] hover:text-white',
+    'bg-transparent text-white/75 font-medium border border-transparent hover:bg-white/[0.06] hover:text-white',
   perigo:
-    'bg-rose-500/12 text-rose-200 font-semibold border border-rose-500/35 hover:bg-rose-500/20 hover:border-rose-400/60',
+    'bg-rose-500/15 text-rose-200 font-semibold border border-rose-500/35 hover:bg-rose-500/25 hover:border-rose-400/60',
   positivo:
-    'bg-emerald-500/15 text-emerald-200 font-semibold border border-emerald-500/35 hover:bg-emerald-500/25 hover:border-emerald-400/60',
+    'bg-gradient-to-r from-[#178C5B] to-[#01DA7F] text-[#090F1F] font-bold border border-[#3EFFAE]/40 hover:brightness-105',
 };
 
 const ESTILOS_TAMANHO: Record<TamanhoBotao, string> = {
@@ -52,7 +52,7 @@ export function classesBotao({
 } = {}): string {
   return cn(
     'inline-flex items-center justify-center whitespace-nowrap select-none transition duration-150',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090807]',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#01DA7F]/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#162229]',
     'active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50',
     ESTILOS_VARIANTE[variante],
     ESTILOS_TAMANHO[tamanho],

@@ -45,7 +45,6 @@ import {
   formatarBrl,
   formatarDataHora,
   formatarMultiplicador,
-  formatarPercentual,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import {
@@ -434,10 +433,7 @@ export default function PaginaTigreDaSorte() {
                 <Esqueleto className="mt-1.5 h-4 w-56" />
               ) : (
                 <p className="text-xs text-[#9e9386]">
-                  5 linhas • Coringa WILD • Bônus Tela Cheia 10× • RTP{' '}
-                  {regras
-                    ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
-                    : '96,86%'}
+                  5 linhas • Coringa WILD • Bônus Tela Cheia 10×
                 </p>
               )}
             </div>
@@ -723,32 +719,20 @@ export default function PaginaTigreDaSorte() {
                   <Esqueleto className="mt-1.5 h-3.5 w-44" />
                 ) : (
                   <DescricaoCartao>
-                    RTP Teórico:{' '}
-                    <span className="font-mono text-emerald-400">
-                      {regras
-                        ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
-                        : '96,86%'}
-                    </span>{' '}
-                    • Margem:{' '}
-                    <span className="font-mono">
-                      {regras
-                        ? formatarPercentual(regras.margemCasaPercentual, 2)
-                        : '3,14%'}
-                    </span>
+                    Multiplicadores por linha e Bônus Tela Cheia 10×
                   </DescricaoCartao>
                 )}
               </div>
             </CabecalhoCartao>
 
             {carregandoRegras ? (
-              <EsqueletoTabela linhas={7} colunas={4} />
+              <EsqueletoTabela linhas={7} colunas={3} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#26201b] text-[#9e9386]">
                       <th className="py-2 pr-2 font-medium">Símbolo</th>
-                      <th className="py-2 pr-2 text-right font-medium">Peso</th>
                       <th className="py-2 pr-2 text-right font-medium">Linha</th>
                       <th className="py-2 text-right font-medium">Tela 10×</th>
                     </tr>
@@ -756,7 +740,6 @@ export default function PaginaTigreDaSorte() {
                   <tbody className="divide-y divide-[#221c17]">
                     {regras?.simbolos.map((s) => {
                       const pagou = !girando && simbolosPremiados.has(s.simbolo);
-                      const casasPeso = Number.isInteger(s.pesoPercentual) ? 0 : 1;
                       return (
                         <tr
                           key={s.simbolo}
@@ -773,9 +756,6 @@ export default function PaginaTigreDaSorte() {
                               />
                               <span className="truncate">{s.nomeExibicao}</span>
                             </span>
-                          </td>
-                          <td className="tabular-nums py-2.5 pr-2 text-right font-mono text-[#9e9386]">
-                            {formatarPercentual(s.pesoPercentual, casasPeso)}
                           </td>
                           <td className="tabular-nums py-2.5 pr-2 text-right font-mono text-amber-300">
                             {formatarMultiplicador(s.multiplicadorLinha)}
@@ -991,11 +971,7 @@ export default function PaginaTigreDaSorte() {
                 Parâmetros ativos:
               </span>{' '}
               Aposta de {formatarBrl(apostaMinima)} a {formatarBrl(apostaMaxima)} •
-              RTP Teórico de{' '}
-              {regras
-                ? formatarPercentual(regras.rtpTeoricoPercentual, 2)
-                : '96,86%'}
-              .
+              5 linhas ativas.
             </div>
           </div>
         </div>
