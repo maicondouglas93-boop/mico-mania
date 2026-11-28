@@ -315,7 +315,7 @@ export function criarDepositoServico(
 
         const cobrancaMp = await clienteMercadoPago.criarCobrancaPix({
           valor: valorBrl,
-          descricao: `Depósito Mico Mania (${usuario.email})`,
+          descricao: `Depósito Mico Mania`,
           referenciaExterna: chaveIdempotencia,
           chaveIdempotencia,
           pagador: {
