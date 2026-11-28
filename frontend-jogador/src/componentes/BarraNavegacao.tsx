@@ -10,6 +10,7 @@ import {
   Bomb,
   Castle,
   CheckCircle2,
+  ChevronRight,
   Crown,
   Dices,
   Disc3,
@@ -24,6 +25,7 @@ import {
   Rocket,
   ShieldCheck,
   Sparkles,
+  User,
   Volume2,
   VolumeX,
   Wallet,
@@ -373,7 +375,14 @@ export function BarraNavegacao() {
 
                 {/* Bloco Conta */}
                 {usuario ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-[#34414D] bg-[#29353D] p-3">
+                  <Link
+                    href="/perfil"
+                    onClick={() => {
+                      tocarCliqueBotao();
+                      setMenuAberto(false);
+                    }}
+                    className="flex items-center gap-3 rounded-xl border border-[#34414D] bg-[#29353D] p-3 transition hover:border-[#01DA7F]"
+                  >
                     <span
                       aria-hidden="true"
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#01DA7F]/20 font-mono text-xs font-bold text-[#01DA7F] ring-1 ring-[#01DA7F]/45"
@@ -387,8 +396,15 @@ export function BarraNavegacao() {
                       <p className="tabular-nums mt-0.5 font-mono text-xs font-bold text-[#D5F108]">
                         {formatarBrl(usuario.saldoDisponivel)}
                       </p>
+                      <span className="mt-0.5 block text-[10px] font-semibold text-[#01DA7F]">
+                        Ver meu perfil
+                      </span>
                     </div>
-                  </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-white/50"
+                      aria-hidden="true"
+                    />
+                  </Link>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
                     <Link
@@ -479,6 +495,7 @@ export function BarraNavegacao() {
                     { href: '/', rotulo: 'Salão de Jogos', icone: LayoutGrid },
                     { href: '/indicacoes', rotulo: 'Indique e Ganhe', icone: Gift },
                     { href: '/carteira', rotulo: 'Carteira & Pix', icone: Wallet },
+                    { href: '/perfil', rotulo: 'Meu Perfil', icone: User },
                   ].map((item) => {
                     const Icone = item.icone;
                     const ativo =

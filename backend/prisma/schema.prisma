@@ -139,6 +139,30 @@ enum StatusIndicacao {
   @@map("status_indicacao")
 }
 
+/// Natureza dos lançamentos manuais no livro caixa da empresa.
+enum TipoLancamentoCaixaEmpresa {
+  ENTRADA
+  SAIDA
+  RETIRADA_LUCRO
+
+  @@map("tipos_lancamento_caixa_empresa")
+}
+
+/// Categorias gerenciais para controle de entradas, despesas e retiradas no painel admin.
+enum CategoriaLancamentoCaixaEmpresa {
+  APORTE_CAIXA
+  RECEITA_EXTRA
+  MARKETING
+  INFRAESTRUTURA
+  TAXAS_GATEWAY
+  EQUIPE
+  IMPOSTOS
+  RETIRADA_SOCIO
+  OUTROS
+
+  @@map("categorias_lancamento_caixa_empresa")
+}
+
 /// Usuário da plataforma (jogador ou administrador).
 model Usuario {
   id               String       @id @default(uuid())
@@ -179,6 +203,7 @@ model Usuario {
   depositosPix              DepositoPix[]
   codigosRecuperacao        CodigoRecuperacaoSenha[] @relation("CodigosRecuperacaoUsuario")
   codigosRecuperacaoGerados CodigoRecuperacaoSenha[] @relation("CodigosRecuperacaoAdmin")
+  lancamentosCaixaCriados   LancamentoCaixaEmpresa[] @relation("LancamentosCaixaCriados")
 
   sessoes SessaoAutenticacao[]
 
@@ -471,4 +496,23 @@ model Indicacao {
   @@index([indicadorId, criadoEm])
   @@index([status, criadoEm])
   @@map("indicacoes")
+}
+
+/// Lançamentos manuais no livro caixa da empresa (aportes, despesas operacionais e retiradas de lucro).
+model LancamentoCaixaEmpresa {
+  id             String                          @id @default(uuid())
+  tipo           TipoLancamentoCaixaEmpresa
+  categoria      CategoriaLancamentoCaixaEmpresa
+  valor          Decimal                         @db.Decimal(18, 2)
+  descricao      String
+  dataReferencia DateTime                        @map("data_referencia")
+  observacao     String?
+  criadoPorId    String?                         @map("criado_por_id")
+  criadoEm       DateTime                        @default(now()) @map("criado_em")
+
+  criadoPor Usuario? @relation("LancamentosCaixaCriados", fields: [criadoPorId], references: [id], onDelete: SetNull)
+
+  @@index([dataReferencia])
+  @@index([tipo, dataReferencia])
+  @@map("lancamentos_caixa_empresa")
 }

@@ -8,6 +8,7 @@ import { RepositorioCarteira } from '../modelos/carteiraModelo';
 import { RepositorioCrashFoguete } from '../modelos/crashFogueteModelo';
 import { RepositorioDadoJusto } from '../modelos/dadoJustoModelo';
 import { RepositorioDeposito } from '../modelos/depositoModelo';
+import type { RepositorioFinanceiro } from '../modelos/financeiroModelo';
 import { RepositorioIndicacao } from '../modelos/indicacaoModelo';
 import { RepositorioPlinko } from '../modelos/plinkoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
@@ -31,6 +32,7 @@ import { criarCarteiraServico } from '../servicos/carteiraServico';
 import { criarCrashFogueteServico } from '../servicos/crashFogueteServico';
 import { criarDadoJustoServico } from '../servicos/dadoJustoServico';
 import { criarDepositoServico } from '../servicos/depositoServico';
+import { criarFinanceiroServico } from '../servicos/financeiroServico';
 import { criarIndicacaoServico } from '../servicos/indicacaoServico';
 import { criarPlinkoServico } from '../servicos/plinkoServico';
 import { criarRodaMicoServico } from '../servicos/rodaMicoServico';
@@ -71,6 +73,7 @@ export interface RepositoriosApi {
   roda?: RepositorioRoda;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
+  financeiro?: RepositorioFinanceiro;
   indicacao?: RepositorioIndicacao;
   /** Opcional: na ausência, usa armazenamento em memória (demonstração/testes). */
   sessao?: RepositorioSessao;
@@ -98,6 +101,7 @@ export interface DependenciasRotasApi {
   provedorDeposito?: 'mercadopago' | 'asaas';
   clienteMercadoPago?: ClienteMercadoPago;
   mercadoPagoWebhookSecret?: string;
+  mercadoPagoDescricaoPix?: string;
   clienteAsaas: ClienteAsaas;
   asaasWebhookToken: string;
   limitesRequisicoes?: OpcoesLimitesRequisicoes;
@@ -200,6 +204,9 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     repositorioAuditoria: dependencias.repositorios.auditoria,
     repositorioSessao,
   });
+  const financeiroServico = dependencias.repositorios.financeiro
+    ? criarFinanceiroServico(dependencias.repositorios.financeiro)
+    : undefined;
   const depositoServico = criarDepositoServico({
     repositorioDeposito: dependencias.repositorios.deposito,
     repositorioUsuario: dependencias.repositorios.usuario,
@@ -207,6 +214,7 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     provedorAtivo: dependencias.provedorDeposito,
     clienteMercadoPago: dependencias.clienteMercadoPago,
     mercadoPagoWebhookSecret: dependencias.mercadoPagoWebhookSecret,
+    descricaoPixMercadoPago: dependencias.mercadoPagoDescricaoPix,
     clienteAsaas: dependencias.clienteAsaas,
     asaasWebhookToken: dependencias.asaasWebhookToken,
   });
@@ -298,6 +306,7 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       autenticacaoObrigatoria,
       autenticacaoServico,
       indicacaoServico,
+      financeiroServico,
     ),
   );
   roteador.use(

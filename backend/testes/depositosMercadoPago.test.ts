@@ -6,6 +6,7 @@ import { AddressInfo } from 'node:net';
 import { criarAplicativo } from '../src/aplicativo';
 import {
   ClienteMercadoPago,
+  sanitizarStatementDescriptor,
   verificarAssinaturaWebhookMercadoPago,
 } from '../src/servicos/mercadoPagoCliente';
 import { assinarTokenAcesso } from '../src/utilitarios/jwt';
@@ -397,5 +398,73 @@ describe('Depósitos Pix via Mercado Pago, Webhook HMAC-SHA256 e Verificação A
     assert.equal(bodyVerif.acao, 'creditado');
     assert.equal(bodyVerif.deposito.status, 'CONFIRMADO');
     assert.equal(bodyVerif.saldo.saldoDisponivel, 65);
+  });
+
+  it('deve sanitizar statement_descriptor da empresa removendo acentos e limitando a 22 chars', () => {
+    assert.equal(
+      sanitizarStatementDescriptor('Mico Mania — Entretenimento Digital Ltda'),
+      'Mico Mania Entretenime',
+    );
+    assert.equal(
+      sanitizarStatementDescriptor('  Mercado On!! '),
+      'Mercado On',
+    );
+    assert.equal(sanitizarStatementDescriptor('   '), undefined);
+  });
+
+  it('deve repassar descricao customizada do Pix para o cliente Mercado Pago', async () => {
+    let descricaoRecebida = '';
+    const appDesc = criarAplicativo({
+      ambienteExecucao: 'test',
+      jwtSecret: JWT_SEGREDO_TESTE,
+      jwtExpiracao: '1h',
+      repositorios: banco.repositorios,
+      provedorDeposito: 'mercadopago',
+      mercadoPagoDescricaoPix: 'Recarga Mercado On',
+      clienteMercadoPago: {
+        async criarCobrancaPix(dados) {
+          descricaoRecebida = dados.descricao;
+          return {
+            pagamentoId: 'mp-desc-001',
+            clienteId: 'mp-cli',
+            pixCopiaECola: 'pix-desc-001',
+            qrCodeBase64: 'base64-desc',
+            ticketUrl: null,
+            expiraEm: null,
+          };
+        },
+        async consultarStatusPagamento() {
+          return { status: 'pending', statusDetail: null, valor: 20 };
+        },
+      },
+    });
+
+    const srv = await new Promise<Server>((resolver) => {
+      const instancia = appDesc.listen(0, '127.0.0.1', () => resolver(instancia));
+    });
+    const addr = srv.address() as AddressInfo;
+
+    try {
+      const resp = await fetch(
+        `http://127.0.0.1:${addr.port}/api/carteira/depositos/pix`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${tokenJogador}`,
+          },
+          body: JSON.stringify({
+            valor: 20,
+            chaveIdempotencia: 'mp-pix-descricao-003',
+          }),
+        },
+      );
+      assert.equal(resp.status, 201);
+      assert.equal(descricaoRecebida, 'Recarga Mercado On');
+    } finally {
+      await new Promise<void>((resolver, rejeitar) => {
+        srv.close((erro) => (erro ? rejeitar(erro) : resolver()));
+      });
+    }
   });
 });

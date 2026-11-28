@@ -41,6 +41,13 @@ const esquemaAmbiente = z.object({
   MERCADOPAGO_ACCESS_TOKEN: z.string().trim().optional().default(''),
   MERCADOPAGO_WEBHOOK_SECRET: z.string().trim().optional().default(''),
   MERCADOPAGO_NOTIFICATION_URL: z.string().trim().optional().default(''),
+  MERCADOPAGO_NOME_EMPRESA: z.string().trim().max(40).optional().default(''),
+  MERCADOPAGO_DESCRICAO_PIX: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .default('Depósito Mico Mania'),
   MERCADOPAGO_EXPIRACAO_MINUTOS: z.coerce
     .number()
     .int('MERCADOPAGO_EXPIRACAO_MINUTOS deve ser inteiro.')
@@ -68,6 +75,8 @@ export interface ConfiguracaoAmbiente {
   mercadoPagoAccessToken: string;
   mercadoPagoWebhookSecret: string;
   mercadoPagoNotificationUrl: string;
+  mercadoPagoNomeEmpresa: string;
+  mercadoPagoDescricaoPix: string;
   mercadoPagoExpiracaoMinutos: number;
   asaasAmbiente: 'sandbox' | 'production';
   asaasApiKey: string;
@@ -117,6 +126,8 @@ export function validarAmbiente(
     mercadoPagoAccessToken: dados.MERCADOPAGO_ACCESS_TOKEN,
     mercadoPagoWebhookSecret: dados.MERCADOPAGO_WEBHOOK_SECRET,
     mercadoPagoNotificationUrl: dados.MERCADOPAGO_NOTIFICATION_URL,
+    mercadoPagoNomeEmpresa: dados.MERCADOPAGO_NOME_EMPRESA,
+    mercadoPagoDescricaoPix: dados.MERCADOPAGO_DESCRICAO_PIX,
     mercadoPagoExpiracaoMinutos: dados.MERCADOPAGO_EXPIRACAO_MINUTOS,
     asaasAmbiente: dados.ASAAS_AMBIENTE,
     asaasApiKey: dados.ASAAS_API_KEY,

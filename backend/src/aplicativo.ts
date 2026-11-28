@@ -14,6 +14,7 @@ import { criarRepositorioCarteiraPrisma } from './modelos/carteiraModelo';
 import { criarRepositorioCrashFoguetePrisma } from './modelos/crashFogueteModelo';
 import { criarRepositorioDadoJustoPrisma } from './modelos/dadoJustoModelo';
 import { criarRepositorioDepositoPrisma } from './modelos/depositoModelo';
+import { criarRepositorioFinanceiroPrisma } from './modelos/financeiroModelo';
 import { criarRepositorioIndicacaoPrisma } from './modelos/indicacaoModelo';
 import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
 import { criarRepositorioRodaPrisma } from './modelos/rodaMicoModelo';
@@ -57,6 +58,8 @@ export interface OpcoesAplicativo {
   mercadoPagoAccessToken?: string;
   mercadoPagoWebhookSecret?: string;
   mercadoPagoNotificationUrl?: string;
+  mercadoPagoNomeEmpresa?: string;
+  mercadoPagoDescricaoPix?: string;
   mercadoPagoExpiracaoMinutos?: number;
   clienteAsaas?: ClienteAsaas;
   asaasApiKey?: string;
@@ -103,6 +106,7 @@ function resolverRepositorios(
     roda: criarRepositorioRodaPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
+    financeiro: criarRepositorioFinanceiroPrisma(prisma),
     indicacao: criarRepositorioIndicacaoPrisma(prisma),
     sessao: criarRepositorioSessaoPrisma(prisma),
     recuperacaoSenha: criarRepositorioRecuperacaoSenhaPrisma(prisma),
@@ -171,8 +175,14 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       notificationUrl:
         opcoes.mercadoPagoNotificationUrl ??
         process.env.MERCADOPAGO_NOTIFICATION_URL,
+      nomeEmpresa:
+        opcoes.mercadoPagoNomeEmpresa ?? process.env.MERCADOPAGO_NOME_EMPRESA,
       expiracaoMinutos: opcoes.mercadoPagoExpiracaoMinutos,
     });
+  const mercadoPagoDescricaoPix =
+    opcoes.mercadoPagoDescricaoPix ??
+    process.env.MERCADOPAGO_DESCRICAO_PIX ??
+    'Depósito Mico Mania';
   const mercadoPagoWebhookSecret =
     opcoes.mercadoPagoWebhookSecret ??
     process.env.MERCADOPAGO_WEBHOOK_SECRET ??
@@ -252,6 +262,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       provedorDeposito,
       clienteMercadoPago,
       mercadoPagoWebhookSecret,
+      mercadoPagoDescricaoPix,
       clienteAsaas,
       asaasWebhookToken,
       limitesRequisicoes: opcoes.limitesRequisicoes,

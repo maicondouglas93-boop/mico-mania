@@ -1,8 +1,10 @@
 import {
+  CategoriaLancamentoCaixa,
   StatusDepositoPix,
   StatusSaque,
   TipoChavePix,
   TipoJogo,
+  TipoLancamentoCaixa,
 } from './apiAdmin';
 
 export const ROTULOS_JOGO: Record<TipoJogo, string> = {
@@ -72,6 +74,38 @@ export const ROTULOS_CHAVE_PIX: Record<TipoChavePix, string> = {
   EMAIL: 'E-mail',
   TELEFONE: 'Telefone',
   ALEATORIA: 'Chave Aleatória',
+};
+
+export const ROTULOS_TIPO_CAIXA: Record<TipoLancamentoCaixa, string> = {
+  ENTRADA: 'Aporte / Entrada',
+  SAIDA: 'Despesa Operacional',
+  RETIRADA_LUCRO: 'Retirada de Lucro',
+};
+
+export const ESTILOS_TIPO_CAIXA: Record<TipoLancamentoCaixa, string> = {
+  ENTRADA: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/35',
+  SAIDA: 'bg-rose-500/15 text-rose-300 ring-rose-500/35',
+  RETIRADA_LUCRO: 'bg-amber-500/15 text-amber-300 ring-amber-500/35',
+};
+
+export const ROTULOS_CATEGORIA_CAIXA: Record<CategoriaLancamentoCaixa, string> = {
+  APORTE_CAIXA: 'Aporte de Caixa',
+  RECEITA_EXTRA: 'Receita Extra',
+  MARKETING: 'Marketing & Tráfego',
+  INFRAESTRUTURA: 'Infraestrutura / Servidores',
+  TAXAS_GATEWAY: 'Taxas de Gateway',
+  EQUIPE: 'Equipe & Operação',
+  IMPOSTOS: 'Impostos & Contabilidade',
+  RETIRADA_SOCIO: 'Retirada de Sócio',
+  OUTROS: 'Outros',
+};
+
+export const ROTULOS_ORIGEM_FLUXO: Record<string, string> = {
+  DEPOSITO_PIX: 'Depósito Pix',
+  SAQUE_PAGO: 'Saque Pago',
+  APORTE_EMPRESA: 'Aporte / Entrada',
+  DESPESA_EMPRESA: 'Despesa',
+  RETIRADA_LUCRO: 'Retirada de Lucro',
 };
 
 function sanitizarCelulaCsv(valor: string | number | null | undefined): string {

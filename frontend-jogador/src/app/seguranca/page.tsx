@@ -150,11 +150,11 @@ export default function PaginaSegurancaConta() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
-            href="/"
+            href="/perfil"
             className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#A2B6AC] transition hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Voltar ao Salão
+            Voltar ao Perfil
           </Link>
           <h1 className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-white">
             Segurança e Recuperação

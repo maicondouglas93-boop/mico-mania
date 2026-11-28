@@ -725,3 +725,174 @@ export function listarIndicacoesAdmin(
     token,
   });
 }
+
+export type TipoLancamentoCaixa = 'ENTRADA' | 'SAIDA' | 'RETIRADA_LUCRO';
+
+export type CategoriaLancamentoCaixa =
+  | 'APORTE_CAIXA'
+  | 'RECEITA_EXTRA'
+  | 'MARKETING'
+  | 'INFRAESTRUTURA'
+  | 'TAXAS_GATEWAY'
+  | 'EQUIPE'
+  | 'IMPOSTOS'
+  | 'RETIRADA_SOCIO'
+  | 'OUTROS';
+
+export interface LancamentoCaixaEmpresa {
+  id: string;
+  tipo: TipoLancamentoCaixa;
+  categoria: CategoriaLancamentoCaixa;
+  valor: number;
+  descricao: string;
+  dataReferencia: string;
+  observacao: string | null;
+  criadoPorId: string | null;
+  criadoPorNome: string | null;
+  criadoEm: string;
+}
+
+export interface SerieDiariaFinanceira {
+  data: string;
+  entradasPix: number;
+  aportes: number;
+  saidasSaques: number;
+  despesas: number;
+  retiradas: number;
+  fluxoLiquido: number;
+  ggr: number;
+  lucroLiquido: number;
+}
+
+export interface MovimentacaoCaixaConsolidada {
+  id: string;
+  data: string;
+  direcao: 'ENTRADA' | 'SAIDA';
+  origem:
+    | 'DEPOSITO_PIX'
+    | 'SAQUE_PAGO'
+    | 'APORTE_EMPRESA'
+    | 'DESPESA_EMPRESA'
+    | 'RETIRADA_LUCRO';
+  categoria: string;
+  descricao: string;
+  valor: number;
+  usuarioNome: string | null;
+}
+
+export interface DespesaPorCategoriaFinanceira {
+  categoria: CategoriaLancamentoCaixa;
+  valor: number;
+  quantidade: number;
+}
+
+export interface LucroPorJogoFinanceiro {
+  tipoJogo: TipoJogo;
+  totalRodadas: number;
+  totalApostado: number;
+  totalPremios: number;
+  ggr: number;
+  margemPercentual: number;
+  rtpObservadoPercentual: number;
+}
+
+export interface ResumoFinanceiroCompleto {
+  periodo: {
+    dataInicio: string | null;
+    dataFim: string | null;
+  };
+  moeda: 'BRL';
+  entradas: {
+    depositosConfirmadosValor: number;
+    depositosConfirmadosQtd: number;
+    ticketMedioDeposito: number;
+    depositosPendentesValor: number;
+    depositosPendentesQtd: number;
+    aportesManuaisValor: number;
+    aportesManuaisQtd: number;
+    totalEntradasCaixa: number;
+  };
+  saidas: {
+    saquesPagosValor: number;
+    saquesPagosQtd: number;
+    ticketMedioSaque: number;
+    saquesPendentesValor: number;
+    saquesPendentesQtd: number;
+    despesasOperacionaisValor: number;
+    despesasOperacionaisQtd: number;
+    retiradasLucroValor: number;
+    retiradasLucroQtd: number;
+    totalSaidasCaixa: number;
+  };
+  jogos: {
+    totalRodadas: number;
+    totalApostado: number;
+    totalPremios: number;
+    ggr: number;
+    margemRealPercentual: number;
+    bonusConcedidos: number;
+    ajustesManuais: number;
+    ngr: number;
+  };
+  lucros: {
+    fluxoCaixaOperacional: number;
+    saldoCaixaPeriodo: number;
+    lucroLiquidoOperacional: number;
+    passivoCarteirasDisponivel: number;
+    passivoCarteirasBloqueado: number;
+    passivoCarteirasTotal: number;
+    saldoCaixaAcumuladoTotal: number;
+    caixaLivreEstimado: number;
+  };
+  despesasPorCategoria: DespesaPorCategoriaFinanceira[];
+  lucroPorJogo: LucroPorJogoFinanceiro[];
+  serieDiaria: SerieDiariaFinanceira[];
+  movimentacoesCaixa: MovimentacaoCaixaConsolidada[];
+  lancamentosEmpresa: LancamentoCaixaEmpresa[];
+}
+
+export function obterResumoFinanceiroAdmin(
+  token: string,
+  filtro: { dataInicio?: string; dataFim?: string } = {},
+): Promise<ResumoFinanceiroCompleto> {
+  const params = new URLSearchParams();
+  if (filtro.dataInicio) params.set('dataInicio', filtro.dataInicio);
+  if (filtro.dataFim) params.set('dataFim', filtro.dataFim);
+  const qs = params.toString();
+
+  return requisitarAdmin(
+    `/api/administracao/financeiro/resumo${qs ? `?${qs}` : ''}`,
+    { token },
+  );
+}
+
+export function criarLancamentoCaixaAdmin(
+  token: string,
+  dados: {
+    tipo: TipoLancamentoCaixa;
+    categoria: CategoriaLancamentoCaixa;
+    valor: number;
+    descricao: string;
+    dataReferencia: string;
+    observacao?: string;
+  },
+): Promise<{ lancamento: LancamentoCaixaEmpresa }> {
+  return requisitarAdmin('/api/administracao/financeiro/lancamentos', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function excluirLancamentoCaixaAdmin(
+  token: string,
+  id: string,
+): Promise<void> {
+  return requisitarAdmin(
+    `/api/administracao/financeiro/lancamentos/${encodeURIComponent(id)}`,
+    {
+      metodo: 'DELETE',
+      token,
+    },
+  );
+}

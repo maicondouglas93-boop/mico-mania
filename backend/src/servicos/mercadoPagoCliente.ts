@@ -44,7 +44,25 @@ export interface ClienteMercadoPago {
 export interface OpcoesClienteMercadoPagoHttp {
   accessToken?: string;
   notificationUrl?: string;
+  nomeEmpresa?: string;
   expiracaoMinutos?: number;
+}
+
+/**
+ * Sanitiza o nome da empresa para o campo `statement_descriptor` (ASCII alfanumérico + espaços, até 22 caracteres).
+ */
+export function sanitizarStatementDescriptor(nome?: string): string | undefined {
+  if (!nome) return undefined;
+  const limpo = nome
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 22)
+    .trim();
+
+  return limpo.length > 0 ? limpo : undefined;
 }
 
 export interface ParametrosAssinaturaMercadoPago {
@@ -134,6 +152,7 @@ export function criarClienteMercadoPagoHttp(
 ): ClienteMercadoPago {
   const accessToken = (opcoes.accessToken ?? '').trim();
   const notificationUrl = (opcoes.notificationUrl ?? '').trim();
+  const statementDescriptor = sanitizarStatementDescriptor(opcoes.nomeEmpresa);
   const expiracaoPadraoMinutos = opcoes.expiracaoMinutos ?? 30;
   const urlBase = 'https://api.mercadopago.com/v1';
 
@@ -212,6 +231,9 @@ export function criarClienteMercadoPagoHttp(
 
       if (notificationUrl.startsWith('https://')) {
         corpo.notification_url = notificationUrl;
+      }
+      if (statementDescriptor) {
+        corpo.statement_descriptor = statementDescriptor;
       }
 
       const resposta = await requisitarMercadoPago<{

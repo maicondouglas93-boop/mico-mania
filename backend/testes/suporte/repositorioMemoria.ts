@@ -54,6 +54,11 @@ import {
   RepositorioDeposito,
 } from '../../src/modelos/depositoModelo';
 import {
+  consolidarResumoFinanceiro,
+  LancamentoCaixaEmpresaRegistro,
+  RepositorioFinanceiro,
+} from '../../src/modelos/financeiroModelo';
+import {
   ConfiguracaoIndicacaoRegistro,
   GatilhoBonusIndicacaoSistema,
   IndicacaoRegistro,
@@ -228,6 +233,7 @@ export function criarBancoMemoriaTeste(
     encerradaEm: string | null;
   }> = [];
   let contadorTempoMs = Date.now();
+  const lancamentosCaixaEmpresa: LancamentoCaixaEmpresaRegistro[] = [];
 
   const proximoTimestamp = (): string => {
     contadorTempoMs += 1;
@@ -3442,6 +3448,168 @@ export function criarBancoMemoriaTeste(
     },
   };
 
+  const dentroPeriodo = (data: Date, inicio?: Date, fim?: Date): boolean => {
+    const ms = data.getTime();
+    if (inicio && ms < inicio.getTime()) return false;
+    if (fim && ms > fim.getTime()) return false;
+    return true;
+  };
+
+  const repositorioFinanceiro: RepositorioFinanceiro = {
+    async obterResumoFinanceiro(filtro) {
+      const depositosLista = Array.from(depositos.values());
+      const saquesLista = Array.from(saques.values());
+
+      let passivoDisp = 0;
+      let passivoBloq = 0;
+      for (const u of usuarios.values()) {
+        passivoDisp += u.saldoDisponivelCentavos;
+        passivoBloq += u.saldoBloqueadoCentavos;
+      }
+
+      let depositosHistCent = 0;
+      for (const d of depositosLista) {
+        if (d.status === 'CONFIRMADO') {
+          depositosHistCent += Math.round(d.valor * 100);
+        }
+      }
+      let saquesHistCent = 0;
+      for (const s of saquesLista) {
+        if (s.status === 'PAGO') {
+          saquesHistCent += Math.round(s.valor * 100);
+        }
+      }
+      let aportesHistCent = 0;
+      let despesasHistCent = 0;
+      let retiradasHistCent = 0;
+      for (const cx of lancamentosCaixaEmpresa) {
+        const cent = Math.round(cx.valor * 100);
+        if (cx.tipo === 'ENTRADA') aportesHistCent += cent;
+        else if (cx.tipo === 'SAIDA') despesasHistCent += cent;
+        else if (cx.tipo === 'RETIRADA_LUCRO') retiradasHistCent += cent;
+      }
+
+      return consolidarResumoFinanceiro({
+        periodo: {
+          dataInicio: filtro.dataInicioIso ?? null,
+          dataFim: filtro.dataFimIso ?? null,
+        },
+        depositosPeriodo: depositosLista
+          .filter((d) => {
+            if (d.status === 'CONFIRMADO') {
+              const dt = new Date(d.confirmadoEm ?? d.criadoEm);
+              return dentroPeriodo(dt, filtro.dataInicio, filtro.dataFim);
+            }
+            if (d.status === 'PENDENTE') {
+              return dentroPeriodo(
+                new Date(d.criadoEm),
+                filtro.dataInicio,
+                filtro.dataFim,
+              );
+            }
+            return false;
+          })
+          .map((d) => ({
+            id: d.id,
+            valorCentavos: Math.round(d.valor * 100),
+            status: d.status,
+            provedor: d.provedor,
+            dataEvento: new Date(d.confirmadoEm ?? d.criadoEm),
+            usuarioNome: usuarios.get(d.usuarioId)?.nomeCompleto ?? null,
+          })),
+        saquesPeriodo: saquesLista
+          .filter((s) => {
+            if (s.status === 'PAGO') {
+              return dentroPeriodo(
+                new Date(s.pagoEm ?? s.criadoEm),
+                filtro.dataInicio,
+                filtro.dataFim,
+              );
+            }
+            if (s.status === 'PENDENTE' || s.status === 'EM_ANALISE') {
+              return dentroPeriodo(
+                new Date(s.criadoEm),
+                filtro.dataInicio,
+                filtro.dataFim,
+              );
+            }
+            return false;
+          })
+          .map((s) => ({
+            id: s.id,
+            valorCentavos: Math.round(s.valor * 100),
+            status: s.status,
+            dataEvento: new Date(s.pagoEm ?? s.criadoEm),
+            nomeTitular: s.nomeTitular,
+          })),
+        rodadasPeriodo: rodadas
+          .filter((r) =>
+            dentroPeriodo(new Date(r.criadoEm), filtro.dataInicio, filtro.dataFim),
+          )
+          .map((r) => ({
+            tipoJogo: r.tipoJogo,
+            valorApostadoCentavos: Math.round(r.valorApostado * 100),
+            valorPremioCentavos: Math.round(r.valorPremio * 100),
+            criadoEm: new Date(r.criadoEm),
+          })),
+        ledgerIncentivosPeriodo: lancamentos
+          .filter(
+            (l) =>
+              (l.tipo === 'BONUS_CREDITO' || l.tipo === 'AJUSTE_ADMINISTRATIVO') &&
+              dentroPeriodo(new Date(l.criadoEm), filtro.dataInicio, filtro.dataFim),
+          )
+          .map((l) => ({
+            tipo: l.tipo as 'BONUS_CREDITO' | 'AJUSTE_ADMINISTRATIVO',
+            valorCentavos: Math.round(l.valor * 100),
+            criadoEm: new Date(l.criadoEm),
+          })),
+        lancamentosEmpresaPeriodo: lancamentosCaixaEmpresa
+          .filter((cx) =>
+            dentroPeriodo(
+              new Date(cx.dataReferencia),
+              filtro.dataInicio,
+              filtro.dataFim,
+            ),
+          )
+          .map((cx) => ({ ...cx })),
+        passivoCarteirasDisponivelCentavos: passivoDisp,
+        passivoCarteirasBloqueadoCentavos: passivoBloq,
+        caixaAcumuladoHistorico: {
+          depositosConfirmadosCentavos: depositosHistCent,
+          aportesManuaisCentavos: aportesHistCent,
+          saquesPagosCentavos: saquesHistCent,
+          despesasOperacionaisCentavos: despesasHistCent,
+          retiradasLucroCentavos: retiradasHistCent,
+        },
+      });
+    },
+
+    async criarLancamentoCaixa(comando) {
+      const admin = usuarios.get(comando.criadoPorId);
+      const registro: LancamentoCaixaEmpresaRegistro = {
+        id: randomUUID(),
+        tipo: comando.tipo,
+        categoria: comando.categoria,
+        valor: deCentavos(comando.valorCentavos),
+        descricao: comando.descricao,
+        dataReferencia: comando.dataReferencia.toISOString(),
+        observacao: comando.observacao ?? null,
+        criadoPorId: comando.criadoPorId,
+        criadoPorNome: admin?.nomeCompleto ?? null,
+        criadoEm: proximoTimestamp(),
+      };
+      lancamentosCaixaEmpresa.push(registro);
+      return { ...registro };
+    },
+
+    async excluirLancamentoCaixa(id) {
+      const idx = lancamentosCaixaEmpresa.findIndex((item) => item.id === id);
+      if (idx === -1) return false;
+      lancamentosCaixaEmpresa.splice(idx, 1);
+      return true;
+    },
+  };
+
   return {
     usuarios,
     lancamentos,
@@ -3464,6 +3632,7 @@ export function criarBancoMemoriaTeste(
       roda: repositorioRoda,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
+      financeiro: repositorioFinanceiro,
       indicacao: repositorioIndicacao,
     },
     inserirUsuario(dados) {

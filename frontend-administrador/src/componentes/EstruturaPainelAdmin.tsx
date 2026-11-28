@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowDownToLine,
   BookOpenCheck,
+  CircleDollarSign,
   Gamepad2,
   Gift,
   LayoutDashboard,
@@ -20,15 +21,41 @@ import {
 import { useAutenticacaoAdmin } from '@/contextos/AutenticacaoAdminContexto';
 import { obterResumoAuditoria } from '@/servicos/apiAdmin';
 
-const ITENS_MENU = [
-  { href: '/', rotulo: 'Visão Geral', icone: LayoutDashboard },
-  { href: '/saques', rotulo: 'Fila de Saques', icone: ArrowDownToLine, temBadgeSaque: true },
-  { href: '/depositos', rotulo: 'Depósitos Pix', icone: QrCode },
-  { href: '/rodadas', rotulo: 'Rodadas & Apostas', icone: Gamepad2 },
-  { href: '/usuarios', rotulo: 'Usuários & Créditos', icone: Users },
-  { href: '/indicacoes', rotulo: 'Bônus & Indicações', icone: Gift },
-  { href: '/ledger', rotulo: 'Movimentações', icone: BookOpenCheck },
-  { href: '/configuracoes', rotulo: 'Configurações', icone: Sliders },
+interface ItemMenuAdmin {
+  href: string;
+  rotulo: string;
+  icone: React.ComponentType<{ className?: string }>;
+  temBadgeSaque?: boolean;
+}
+
+const GRUPOS_MENU: { titulo: string; itens: ItemMenuAdmin[] }[] = [
+  {
+    titulo: 'Principal',
+    itens: [{ href: '/', rotulo: 'Visão Geral', icone: LayoutDashboard }],
+  },
+  {
+    titulo: 'Financeiro',
+    itens: [
+      { href: '/financeiro', rotulo: 'Centro Financeiro', icone: CircleDollarSign },
+      { href: '/depositos', rotulo: 'Depósitos Pix', icone: QrCode },
+      {
+        href: '/saques',
+        rotulo: 'Fila de Saques',
+        icone: ArrowDownToLine,
+        temBadgeSaque: true,
+      },
+      { href: '/ledger', rotulo: 'Movimentações', icone: BookOpenCheck },
+    ],
+  },
+  {
+    titulo: 'Operação & Jogos',
+    itens: [
+      { href: '/rodadas', rotulo: 'Rodadas & Apostas', icone: Gamepad2 },
+      { href: '/usuarios', rotulo: 'Usuários & Créditos', icone: Users },
+      { href: '/indicacoes', rotulo: 'Bônus & Indicações', icone: Gift },
+      { href: '/configuracoes', rotulo: 'Configurações', icone: Sliders },
+    ],
+  },
 ];
 
 export function EstruturaPainelAdmin({
@@ -118,36 +145,43 @@ export function EstruturaPainelAdmin({
             </Link>
           </div>
 
-          <nav className="flex flex-col gap-1 p-3">
-            {ITENS_MENU.map((item) => {
-              const Icone = item.icone;
-              const ativo =
-                item.href === '/'
-                  ? caminhoAtual === '/'
-                  : caminhoAtual.startsWith(item.href);
+          <nav className="flex flex-col gap-3 p-3">
+            {GRUPOS_MENU.map((grupo) => (
+              <div key={grupo.titulo} className="space-y-1">
+                <p className="px-3.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                  {grupo.titulo}
+                </p>
+                {grupo.itens.map((item) => {
+                  const Icone = item.icone;
+                  const ativo =
+                    item.href === '/'
+                      ? caminhoAtual === '/'
+                      : caminhoAtual.startsWith(item.href);
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                    ativo
-                      ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/35'
-                      : 'text-stone-300 hover:bg-white/5 hover:text-white'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icone className="h-4 w-4" />
-                    {item.rotulo}
-                  </span>
-                  {item.temBadgeSaque && saquesPendentes > 0 && (
-                    <span className="tabular-nums rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-extrabold text-stone-950">
-                      {saquesPendentes}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                        ativo
+                          ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/35'
+                          : 'text-stone-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icone className="h-4 w-4" />
+                        {item.rotulo}
+                      </span>
+                      {item.temBadgeSaque && saquesPendentes > 0 && (
+                        <span className="tabular-nums rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-extrabold text-stone-950">
+                          {saquesPendentes}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           <div className="mt-auto border-t border-amber-500/15 p-4">
@@ -243,37 +277,44 @@ export function EstruturaPainelAdmin({
                 </button>
               </div>
 
-              <nav className="space-y-1.5">
-                {ITENS_MENU.map((item) => {
-                  const Icone = item.icone;
-                  const ativo =
-                    item.href === '/'
-                      ? caminhoAtual === '/'
-                      : caminhoAtual.startsWith(item.href);
+              <nav className="space-y-3 overflow-y-auto max-h-[60vh] pr-1">
+                {GRUPOS_MENU.map((grupo) => (
+                  <div key={grupo.titulo} className="space-y-1">
+                    <p className="px-4 pt-1 text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                      {grupo.titulo}
+                    </p>
+                    {grupo.itens.map((item) => {
+                      const Icone = item.icone;
+                      const ativo =
+                        item.href === '/'
+                          ? caminhoAtual === '/'
+                          : caminhoAtual.startsWith(item.href);
 
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMenuAberto(false)}
-                      className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition ${
-                        ativo
-                          ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/35'
-                          : 'text-stone-200 hover:bg-white/5 hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <Icone className="h-4 w-4" />
-                        {item.rotulo}
-                      </span>
-                      {item.temBadgeSaque && saquesPendentes > 0 && (
-                        <span className="tabular-nums rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-extrabold text-stone-950">
-                          {saquesPendentes}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMenuAberto(false)}
+                          className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                            ativo
+                              ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/35'
+                              : 'text-stone-200 hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3">
+                            <Icone className="h-4 w-4" />
+                            {item.rotulo}
+                          </span>
+                          {item.temBadgeSaque && saquesPendentes > 0 && (
+                            <span className="tabular-nums rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-extrabold text-stone-950">
+                              {saquesPendentes}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ))}
               </nav>
             </div>
 

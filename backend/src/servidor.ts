@@ -22,6 +22,8 @@ function iniciarServidor(): void {
     mercadoPagoAccessToken: ambiente.mercadoPagoAccessToken,
     mercadoPagoWebhookSecret: ambiente.mercadoPagoWebhookSecret,
     mercadoPagoNotificationUrl: ambiente.mercadoPagoNotificationUrl,
+    mercadoPagoNomeEmpresa: ambiente.mercadoPagoNomeEmpresa,
+    mercadoPagoDescricaoPix: ambiente.mercadoPagoDescricaoPix,
     mercadoPagoExpiracaoMinutos: ambiente.mercadoPagoExpiracaoMinutos,
     asaasApiKey: ambiente.asaasApiKey,
     asaasAmbiente: ambiente.asaasAmbiente,

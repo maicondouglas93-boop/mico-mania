@@ -23,6 +23,11 @@ import {
   esquemaFiltroDepositos,
 } from '../controladores/depositoControlador';
 import {
+  criarFinanceiroControlador,
+  esquemaCriarLancamentoCaixa,
+  esquemaFiltroFinanceiro,
+} from '../controladores/financeiroControlador';
+import {
   criarIndicacaoControlador,
   esquemaAtualizarConfiguracaoIndicacao,
   esquemaFiltroIndicacoesAdmin,
@@ -37,6 +42,7 @@ import { AuditoriaServico } from '../servicos/auditoriaServico';
 import { AutenticacaoServico } from '../servicos/autenticacaoServico';
 import { CarteiraServico } from '../servicos/carteiraServico';
 import { DepositoServico } from '../servicos/depositoServico';
+import { FinanceiroServico } from '../servicos/financeiroServico';
 import { IndicacaoServico } from '../servicos/indicacaoServico';
 
 /**
@@ -49,11 +55,15 @@ export function criarAdministracaoRotas(
   autenticacaoObrigatoria: RequestHandler,
   autenticacaoServico?: AutenticacaoServico,
   indicacaoServico?: IndicacaoServico,
+  financeiroServico?: FinanceiroServico,
 ): Router {
   const roteador = Router();
   const controladorSaques = criarAdministracaoControlador(carteiraServico);
   const controladorAuditoria = criarAuditoriaControlador(auditoriaServico);
   const controladorDeposito = criarDepositoControlador(depositoServico);
+  const controladorFinanceiro = financeiroServico
+    ? criarFinanceiroControlador(financeiroServico)
+    : null;
   const controladorIndicacao = indicacaoServico
     ? criarIndicacaoControlador(indicacaoServico)
     : null;
@@ -196,6 +206,26 @@ export function criarAdministracaoRotas(
     validarRequisicao({ consulta: esquemaFiltroDepositos }),
     controladorDeposito.listarDepositosAdmin,
   );
+
+  if (controladorFinanceiro) {
+    roteador.get(
+      '/financeiro/resumo',
+      validarRequisicao({ consulta: esquemaFiltroFinanceiro }),
+      controladorFinanceiro.obterResumo,
+    );
+
+    roteador.post(
+      '/financeiro/lancamentos',
+      validarRequisicao({ corpo: esquemaCriarLancamentoCaixa }),
+      controladorFinanceiro.criarLancamento,
+    );
+
+    roteador.delete(
+      '/financeiro/lancamentos/:id',
+      validarRequisicao({ parametros: esquemaParametroIdUuid }),
+      controladorFinanceiro.excluirLancamento,
+    );
+  }
 
   if (controladorIndicacao) {
     roteador.get(

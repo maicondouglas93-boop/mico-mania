@@ -25,6 +25,7 @@ export interface DependenciasDepositoServico {
   provedorAtivo?: 'mercadopago' | 'asaas';
   clienteMercadoPago?: ClienteMercadoPago;
   mercadoPagoWebhookSecret?: string;
+  descricaoPixMercadoPago?: string;
   clienteAsaas: ClienteAsaas;
   asaasWebhookToken: string;
 }
@@ -315,7 +316,8 @@ export function criarDepositoServico(
 
         const cobrancaMp = await clienteMercadoPago.criarCobrancaPix({
           valor: valorBrl,
-          descricao: `Depósito Mico Mania`,
+          descricao:
+            dependencias.descricaoPixMercadoPago?.trim() || 'Depósito Mico Mania',
           referenciaExterna: chaveIdempotencia,
           chaveIdempotencia,
           pagador: {

@@ -68,15 +68,25 @@ export default function PaginaVisaoGeralAdmin() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void carregarResumo()}
-          disabled={carregando}
-          className="inline-flex items-center gap-2 rounded-xl border border-stone-700 bg-[#141218] px-4 py-2 text-xs font-medium text-stone-200 hover:border-amber-400/50"
-        >
-          <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-          Atualizar Painel
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/financeiro"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300"
+          >
+            Centro Financeiro
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => void carregarResumo()}
+            disabled={carregando}
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-700 bg-[#141218] px-4 py-2 text-xs font-medium text-stone-200 hover:border-amber-400/50"
+          >
+            <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
+            Atualizar Painel
+          </button>
+        </div>
       </div>
 
       {erro && (

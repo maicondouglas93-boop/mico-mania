@@ -13,7 +13,7 @@ export function BarraInferior() {
   const { usuario } = useAutenticacao();
 
   const ehLobby = caminhoAtual === '/';
-  const hrefPerfil = usuario ? '/carteira' : '/entrar';
+  const hrefPerfil = usuario ? '/perfil' : '/entrar';
 
   return (
     <nav
@@ -85,7 +85,10 @@ export function BarraInferior() {
           onClick={() => tocarCliqueBotao()}
           className={cn(
             'flex min-w-[56px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition',
-            caminhoAtual.startsWith('/entrar') || caminhoAtual.startsWith('/cadastro')
+            caminhoAtual.startsWith('/perfil') ||
+              caminhoAtual.startsWith('/seguranca') ||
+              caminhoAtual.startsWith('/entrar') ||
+              caminhoAtual.startsWith('/cadastro')
               ? 'font-semibold text-[#01DA7F]'
               : 'text-white/50 hover:text-white',
           )}
