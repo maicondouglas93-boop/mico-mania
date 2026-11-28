@@ -68,6 +68,22 @@ const JOGOS_CATALOGO: JogoCatalogo[] = [
     imagem: '/imagens/jogo-plinko.jpg',
   },
   {
+    id: 'torre',
+    href: '/jogos/torre',
+    titulo: 'Mico Tower',
+    categoria: 'INSTANTANEOS',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-torre.jpg',
+  },
+  {
+    id: 'roda',
+    href: '/jogos/roda',
+    titulo: 'Roda do Mico',
+    categoria: 'INSTANTANEOS',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-roda.jpg',
+  },
+  {
     id: 'campo-minado',
     href: '/jogos/campo-minado',
     titulo: 'Campo Minado 5×5',
@@ -344,10 +360,10 @@ export default function PaginaLobby() {
             <div className="min-w-0 flex-1 overflow-hidden">
               <div className="anim-marquee text-xs font-medium text-white/85">
                 <span className="pr-10">
-                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 7 jogos originais em BRL (+18).
+                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 8 jogos originais em BRL (+18).
                 </span>
                 <span className="pr-10" aria-hidden="true">
-                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 7 jogos originais em BRL (+18).
+                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 8 jogos originais em BRL (+18).
                 </span>
               </div>
             </div>

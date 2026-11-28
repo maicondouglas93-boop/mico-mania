@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Gift } from 'lucide-react';
+import { CartaoChaveRecuperacao } from '@/componentes/CartaoChaveRecuperacao';
 import {
   Alerta,
   Botao,
@@ -34,6 +35,7 @@ export default function PaginaCadastro() {
   const [configIndicacao, setConfigIndicacao] =
     useState<ConfiguracaoIndicacaoPublica | null>(null);
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [chaveGerada, setChaveGerada] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -63,7 +65,7 @@ export default function PaginaCadastro() {
 
     try {
       const codigoLimpo = codigoIndicacao.trim().toUpperCase();
-      await cadastrar({
+      const resultado = await cadastrar({
         nomeCompleto,
         email,
         cpf,
@@ -74,9 +76,15 @@ export default function PaginaCadastro() {
       notificar({
         tipo: 'sucesso',
         titulo: 'Conta criada com sucesso!',
-        descricao: 'Você já pode explorar o Salão e gerenciar sua carteira.',
+        descricao: resultado.chaveRecuperacao
+          ? 'Salve sua Chave de Recuperação antes de entrar no Salão.'
+          : 'Você já pode explorar o Salão e gerenciar sua carteira.',
       });
-      roteador.push('/');
+      if (resultado.chaveRecuperacao) {
+        setChaveGerada(resultado.chaveRecuperacao);
+      } else {
+        roteador.push('/');
+      }
     } catch (err) {
       setErro(
         err instanceof ErroApi
@@ -86,6 +94,32 @@ export default function PaginaCadastro() {
     } finally {
       setEnviando(false);
     }
+  }
+
+  if (chaveGerada) {
+    return (
+      <div className="anim-entrada mx-auto max-w-md py-6">
+        <Cartao variante="destaque" preenchimento="lg" className="rounded-3xl">
+          <CartaoChaveRecuperacao
+            chaveRecuperacao={chaveGerada}
+            emailConta={email}
+            titulo="Conta criada! Guarde sua Chave"
+            subtitulo="Use esta chave caso esqueça sua senha no futuro."
+            acaoPrimaria={
+              <Botao
+                type="button"
+                variante="primario"
+                tamanho="lg"
+                larguraTotal
+                onClick={() => roteador.push('/')}
+              >
+                Já guardei minha chave — Ir para o Salão
+              </Botao>
+            }
+          />
+        </Cartao>
+      </div>
+    );
   }
 
   return (

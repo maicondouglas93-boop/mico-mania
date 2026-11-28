@@ -7,6 +7,53 @@ import { deCentavos, formatarDecimalBrl, paraCentavos } from '../utilitarios/moe
 
 export type PapelUsuarioSistema = 'JOGADOR' | 'ADMINISTRADOR';
 
+export interface PreferenciasAudioUsuario {
+  ativo: boolean;
+  musicaAtiva: boolean;
+  efeitosAtivos: boolean;
+  volumeMusica: number;
+  volumeEfeitos: number;
+}
+
+export const PREFERENCIAS_AUDIO_PADRAO: PreferenciasAudioUsuario = {
+  ativo: true,
+  musicaAtiva: true,
+  efeitosAtivos: true,
+  volumeMusica: 0.45,
+  volumeEfeitos: 0.85,
+};
+
+function normalizarVolumeAudio(valor: unknown, fallback: number): number {
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) return fallback;
+  const limitado = Math.max(0, Math.min(1, valor));
+  return Math.round(limitado * 100) / 100;
+}
+
+/**
+ * Normaliza e aplica fallback seguro nas preferências de áudio do usuário.
+ */
+export function normalizarPreferenciasAudio(
+  bruto: unknown,
+  base: PreferenciasAudioUsuario = PREFERENCIAS_AUDIO_PADRAO,
+): PreferenciasAudioUsuario {
+  const obj =
+    bruto && typeof bruto === 'object' && !Array.isArray(bruto)
+      ? (bruto as Record<string, unknown>)
+      : {};
+
+  return {
+    ativo: typeof obj.ativo === 'boolean' ? obj.ativo : base.ativo,
+    musicaAtiva:
+      typeof obj.musicaAtiva === 'boolean' ? obj.musicaAtiva : base.musicaAtiva,
+    efeitosAtivos:
+      typeof obj.efeitosAtivos === 'boolean'
+        ? obj.efeitosAtivos
+        : base.efeitosAtivos,
+    volumeMusica: normalizarVolumeAudio(obj.volumeMusica, base.volumeMusica),
+    volumeEfeitos: normalizarVolumeAudio(obj.volumeEfeitos, base.volumeEfeitos),
+  };
+}
+
 /**
  * Representação interna completa de um usuário com saldos em centavos inteiros.
  */
@@ -24,12 +71,15 @@ export interface UsuarioRegistro {
   indicadoPorId: string | null;
   saldoDisponivelCentavos: number;
   saldoBloqueadoCentavos: number;
+  preferenciasAudio: PreferenciasAudioUsuario;
+  chaveRecuperacaoHash?: string | null;
+  chaveRecuperacaoGeradaEm?: Date | null;
   criadoEm: Date;
   atualizadoEm: Date;
 }
 
 /**
- * Dados públicos do usuário expostos pela API (sem senhaHash).
+ * Dados públicos do usuário expostos pela API (sem senhaHash nem chaveRecuperacaoHash).
  */
 export interface UsuarioPublico {
   id: string;
@@ -42,6 +92,9 @@ export interface UsuarioPublico {
   codigoIndicacao: string;
   saldoDisponivel: number;
   saldoBloqueado: number;
+  preferenciasAudio: PreferenciasAudioUsuario;
+  possuiChaveRecuperacao: boolean;
+  chaveRecuperacaoGeradaEm: string | null;
   moeda: 'BRL';
   criadoEm: string;
 }
@@ -56,6 +109,14 @@ export interface DadosCriacaoUsuario {
   saldoInicialCentavos?: number;
   codigoIndicacao?: string;
   indicadoPorId?: string | null;
+  chaveRecuperacaoHash?: string | null;
+  chaveRecuperacaoGeradaEm?: Date | null;
+}
+
+export interface DadosAtualizacaoCredenciaisUsuario {
+  senhaHash?: string;
+  chaveRecuperacaoHash?: string | null;
+  chaveRecuperacaoGeradaEm?: Date | null;
 }
 
 export interface RepositorioUsuario {
@@ -64,6 +125,14 @@ export interface RepositorioUsuario {
   buscarPorCpf(cpf: string): Promise<UsuarioRegistro | null>;
   buscarPorCodigoIndicacao(codigoIndicacao: string): Promise<UsuarioRegistro | null>;
   criar(dados: DadosCriacaoUsuario): Promise<UsuarioRegistro>;
+  atualizarPreferenciasAudio(
+    usuarioId: string,
+    preferencias: PreferenciasAudioUsuario,
+  ): Promise<UsuarioRegistro>;
+  atualizarSenhaEChaveRecuperacao(
+    usuarioId: string,
+    dados: DadosAtualizacaoCredenciaisUsuario,
+  ): Promise<UsuarioRegistro>;
 }
 
 /**
@@ -83,6 +152,11 @@ export function paraUsuarioPublico(usuario: UsuarioRegistro): UsuarioPublico {
     codigoIndicacao: usuario.codigoIndicacao,
     saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
     saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+    preferenciasAudio: normalizarPreferenciasAudio(usuario.preferenciasAudio),
+    possuiChaveRecuperacao: Boolean(usuario.chaveRecuperacaoHash),
+    chaveRecuperacaoGeradaEm: usuario.chaveRecuperacaoGeradaEm
+      ? usuario.chaveRecuperacaoGeradaEm.toISOString()
+      : null,
     moeda: 'BRL',
     criadoEm: usuario.criadoEm.toISOString(),
   };
@@ -103,6 +177,9 @@ function mapearUsuarioPrisma(registro: UsuarioPrisma): UsuarioRegistro {
     indicadoPorId: registro.indicadoPorId,
     saldoDisponivelCentavos: paraCentavos(registro.saldoDisponivel),
     saldoBloqueadoCentavos: paraCentavos(registro.saldoBloqueado),
+    preferenciasAudio: normalizarPreferenciasAudio(registro.preferenciasAudioJson),
+    chaveRecuperacaoHash: registro.chaveRecuperacaoHash,
+    chaveRecuperacaoGeradaEm: registro.chaveRecuperacaoGeradaEm,
     criadoEm: registro.criadoEm,
     atualizadoEm: registro.atualizadoEm,
   };
@@ -159,6 +236,8 @@ export function criarRepositorioUsuarioPrisma(
               papel: dados.papel ?? 'JOGADOR',
               codigoIndicacao: codigo,
               indicadoPorId: dados.indicadoPorId ?? null,
+              chaveRecuperacaoHash: dados.chaveRecuperacaoHash ?? null,
+              chaveRecuperacaoGeradaEm: dados.chaveRecuperacaoGeradaEm ?? null,
               saldoDisponivel: formatarDecimalBrl(dados.saldoInicialCentavos ?? 0),
               saldoBloqueado: '0.00',
             },
@@ -180,6 +259,33 @@ export function criarRepositorioUsuarioPrisma(
       }
 
       throw ultimoErro;
+    },
+
+    async atualizarPreferenciasAudio(usuarioId, preferencias) {
+      const normalizadas = normalizarPreferenciasAudio(preferencias);
+      const registro = await prisma.usuario.update({
+        where: { id: usuarioId },
+        data: {
+          preferenciasAudioJson: normalizadas as unknown as Prisma.InputJsonValue,
+        },
+      });
+      return mapearUsuarioPrisma(registro);
+    },
+
+    async atualizarSenhaEChaveRecuperacao(usuarioId, dados) {
+      const registro = await prisma.usuario.update({
+        where: { id: usuarioId },
+        data: {
+          ...(dados.senhaHash !== undefined ? { senhaHash: dados.senhaHash } : {}),
+          ...(dados.chaveRecuperacaoHash !== undefined
+            ? { chaveRecuperacaoHash: dados.chaveRecuperacaoHash }
+            : {}),
+          ...(dados.chaveRecuperacaoGeradaEm !== undefined
+            ? { chaveRecuperacaoGeradaEm: dados.chaveRecuperacaoGeradaEm }
+            : {}),
+        },
+      });
+      return mapearUsuarioPrisma(registro);
     },
   };
 }

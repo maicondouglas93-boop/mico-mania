@@ -39,6 +39,17 @@ import {
   RodadaPlinkoRegistro,
 } from '../../src/modelos/plinkoModelo';
 import {
+  RepositorioRoda,
+  RodadaRodaRegistro,
+} from '../../src/modelos/rodaMicoModelo';
+import {
+  construirPartidaTorrePublica,
+  RepositorioTorre,
+  ResultadoAcaoTorre,
+  RodadaTorreRegistro,
+  StatusPartidaTorreSistema,
+} from '../../src/modelos/torreMicoModelo';
+import {
   DepositoPixRegistro,
   RepositorioDeposito,
 } from '../../src/modelos/depositoModelo';
@@ -63,8 +74,10 @@ import {
   RodadaTigreRegistro,
 } from '../../src/modelos/tigreDaSorteModelo';
 import {
+  normalizarPreferenciasAudio,
   PapelUsuarioSistema,
   paraUsuarioPublico,
+  PREFERENCIAS_AUDIO_PADRAO,
   RepositorioUsuario,
   UsuarioRegistro,
 } from '../../src/modelos/usuarioModelo';
@@ -74,6 +87,13 @@ import {
   calcularValorPremioCampoMinadoCentavos,
   TOTAL_CELULAS_CAMPO_MINADO,
 } from '../../src/utilitarios/campoMinado';
+import {
+  calcularMultiplicadorTorre,
+  calcularValorPremioTorreCentavos,
+  DificuldadeTorreSistema,
+  TOTAL_ANDARES_TORRE,
+  validarPortaTorre,
+} from '../../src/utilitarios/torreMico';
 import {
   calcularDuracaoParaMultiplicadorMs,
   calcularMultiplicadorNoInstante,
@@ -96,6 +116,8 @@ export type RodadaGenericaRegistro =
   | RodadaCacaNiquelRegistro
   | RodadaTigreRegistro
   | RodadaCampoMinadoRegistro
+  | RodadaTorreRegistro
+  | RodadaRodaRegistro
   | RodadaCrashRegistro;
 
 export interface BancoMemoriaTeste {
@@ -158,6 +180,26 @@ export function criarBancoMemoriaTeste(
     celulaMinaAtingida: number | null;
     sementeVerificacao: string;
     hashTabuleiro: string;
+    rtpTeoricoPercentual: number;
+    margemCasaPercentual: number;
+    multiplicadorAtual: number;
+    valorPremioCentavos: number;
+    chaveIdempotencia: string;
+    rodadaJogoId: string | null;
+    criadoEm: string;
+    encerradaEm: string | null;
+  }> = [];
+  const partidasTorre: Array<{
+    id: string;
+    usuarioId: string;
+    status: StatusPartidaTorreSistema;
+    dificuldade: DificuldadeTorreSistema;
+    valorApostadoCentavos: number;
+    armadilhas: number[][];
+    escolhas: number[];
+    portaArmadilhaAtingida: number | null;
+    sementeVerificacao: string;
+    hashTorre: string;
     rtpTeoricoPercentual: number;
     margemCasaPercentual: number;
     multiplicadorAtual: number;
@@ -249,10 +291,39 @@ export function criarBancoMemoriaTeste(
         indicadoPorId: dados.indicadoPorId ?? null,
         saldoDisponivelCentavos: dados.saldoInicialCentavos ?? 0,
         saldoBloqueadoCentavos: 0,
+        preferenciasAudio: { ...PREFERENCIAS_AUDIO_PADRAO },
+        chaveRecuperacaoHash: dados.chaveRecuperacaoHash ?? null,
+        chaveRecuperacaoGeradaEm: dados.chaveRecuperacaoGeradaEm ?? null,
         criadoEm: agora,
         atualizadoEm: agora,
       };
       usuarios.set(usuario.id, usuario);
+      return usuario;
+    },
+    async atualizarPreferenciasAudio(usuarioId, preferencias) {
+      const usuario = usuarios.get(usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      usuario.preferenciasAudio = normalizarPreferenciasAudio(preferencias);
+      usuario.atualizadoEm = new Date(proximoTimestamp());
+      return usuario;
+    },
+    async atualizarSenhaEChaveRecuperacao(usuarioId, dados) {
+      const usuario = usuarios.get(usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (dados.senhaHash !== undefined) {
+        usuario.senhaHash = dados.senhaHash;
+      }
+      if (dados.chaveRecuperacaoHash !== undefined) {
+        usuario.chaveRecuperacaoHash = dados.chaveRecuperacaoHash;
+      }
+      if (dados.chaveRecuperacaoGeradaEm !== undefined) {
+        usuario.chaveRecuperacaoGeradaEm = dados.chaveRecuperacaoGeradaEm;
+      }
+      usuario.atualizadoEm = new Date(proximoTimestamp());
       return usuario;
     },
   };
@@ -896,6 +967,136 @@ export function criarBancoMemoriaTeste(
     },
   };
 
+  const repositorioRoda: RepositorioRoda = {
+    async executarRodada(comando) {
+      const existente = rodadas.find(
+        (r): r is RodadaRodaRegistro =>
+          r.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'CONFLITO_IDEMPOTENCIA',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        return {
+          rodada: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao(
+          'Usuário não encontrado.',
+          404,
+          'USUARIO_NAO_ENCONTRADO',
+        );
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para realizar esta aposta.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const avaliacao = comando.avaliarRodada();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      const saldoFinal = saldoAposDebito + avaliacao.valorPremioCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const rodada: RodadaRodaRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipoJogo: 'RODA_MICO',
+        segmentos: avaliacao.segmentos,
+        risco: avaliacao.risco,
+        indiceSegmento: avaliacao.indiceSegmento,
+        corSegmento: avaliacao.corSegmento,
+        multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+        valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+        valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+        lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+        ganhou: avaliacao.ganhou,
+        rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+        margemCasaPercentual: avaliacao.margemCasaPercentual,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: proximoTimestamp(),
+      };
+      rodadas.push(rodada);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-avaliacao.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:aposta:${rodada.id}`,
+        descricao: `Débito de aposta na Roda do Mico (${avaliacao.segmentos} fatias, ${avaliacao.risco})`,
+        metadados: { rodadaId: rodada.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (avaliacao.valorPremioCentavos > 0) {
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'PREMIO_CREDITADO',
+          valor: deCentavos(avaliacao.valorPremioCentavos),
+          saldoAnterior: deCentavos(saldoAposDebito),
+          saldoPosterior: deCentavos(saldoFinal),
+          referenciaId: rodada.id,
+          chaveIdempotencia: `rodada:premio:${rodada.id}`,
+          descricao: `Prêmio da Roda do Mico (${avaliacao.multiplicadorAplicado.toFixed(2)}x na fatia ${avaliacao.indiceSegmento + 1})`,
+          metadados: { rodadaId: rodada.id },
+          criadoEm: proximoTimestamp(),
+        });
+      }
+
+      return {
+        rodada,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaRodaRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'RODA_MICO',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
   const repositorioDadoJusto: RepositorioDadoJusto = {
     async executarRodada(comando) {
       const existente = rodadas.find(
@@ -1391,6 +1592,10 @@ export function criarBancoMemoriaTeste(
   };
 
   const repositorioDeposito: RepositorioDeposito = {
+    async buscarPorId(id) {
+      return depositos.get(id) ?? null;
+    },
+
     async buscarPorChaveIdempotencia(chaveIdempotencia) {
       for (const d of depositos.values()) {
         if (d.chaveIdempotencia === chaveIdempotencia) {
@@ -1418,15 +1623,19 @@ export function criarBancoMemoriaTeste(
 
     async criarDepositoPendente(comando) {
       const agora = proximoTimestamp();
+      const provedor = comando.provedor ?? 'ASAAS';
       const registro: DepositoPixRegistro = {
         id: randomUUID(),
         usuarioId: comando.usuarioId,
+        provedor,
+        provedorPagamentoId: comando.asaasCobrancaId,
         asaasCobrancaId: comando.asaasCobrancaId,
         asaasClienteId: comando.asaasClienteId,
         valor: deCentavos(comando.valorCentavos),
         status: 'PENDENTE',
         pixCopiaECola: comando.pixCopiaECola,
         qrCodeBase64: comando.qrCodeBase64,
+        ticketUrl: comando.ticketUrl ?? null,
         expiraEm: comando.expiraEm ? comando.expiraEm.toISOString() : null,
         confirmadoEm: null,
         chaveIdempotencia: comando.chaveIdempotencia,
@@ -1486,6 +1695,8 @@ export function criarBancoMemoriaTeste(
       deposito.confirmadoEm = agora;
       deposito.atualizadoEm = agora;
 
+      const prefixo = deposito.provedor === 'MERCADOPAGO' ? 'mercadopago' : 'asaas';
+
       lancamentos.push({
         id: randomUUID(),
         usuarioId: usuario.id,
@@ -1494,9 +1705,13 @@ export function criarBancoMemoriaTeste(
         saldoAnterior: deCentavos(saldoAnterior),
         saldoPosterior: deCentavos(usuario.saldoDisponivelCentavos),
         referenciaId: deposito.id,
-        chaveIdempotencia: `deposito:asaas:${asaasCobrancaId}`,
+        chaveIdempotencia: `deposito:${prefixo}:${asaasCobrancaId}`,
         descricao: `Depósito Pix confirmado (R$ ${deposito.valor.toFixed(2)})`,
-        metadados: { depositoId: deposito.id, asaasCobrancaId },
+        metadados: {
+          depositoId: deposito.id,
+          provedor: deposito.provedor,
+          asaasCobrancaId,
+        },
         criadoEm: proximoTimestamp(),
       });
 
@@ -2202,6 +2417,394 @@ export function criarBancoMemoriaTeste(
     },
   };
 
+  function mapearPartidaTorreMemoria(p: (typeof partidasTorre)[number]) {
+    return construirPartidaTorrePublica({
+      id: p.id,
+      usuarioId: p.usuarioId,
+      status: p.status,
+      dificuldade: p.dificuldade,
+      valorApostadoCentavos: p.valorApostadoCentavos,
+      armadilhas: p.armadilhas,
+      escolhas: p.escolhas,
+      portaArmadilhaAtingida: p.portaArmadilhaAtingida,
+      sementeVerificacao: p.sementeVerificacao,
+      hashTorre: p.hashTorre,
+      rtpTeoricoPercentual: p.rtpTeoricoPercentual,
+      margemCasaPercentual: p.margemCasaPercentual,
+      multiplicadorAtual: p.multiplicadorAtual,
+      valorPremioCentavos: p.valorPremioCentavos,
+      chaveIdempotencia: p.chaveIdempotencia,
+      criadoEm: p.criadoEm,
+      encerradaEm: p.encerradaEm,
+    });
+  }
+
+  function buscarPartidaTorreMemoria(usuarioId: string, partidaId?: string) {
+    const partida = partidaId
+      ? partidasTorre.find((p) => p.id === partidaId)
+      : [...partidasTorre]
+          .reverse()
+          .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+
+    if (!partida) {
+      throw new ErroAplicacao(
+        'Nenhuma partida de Mico Tower em andamento encontrada.',
+        404,
+        'PARTIDA_NAO_ENCONTRADA',
+      );
+    }
+    if (partida.usuarioId !== usuarioId) {
+      throw new ErroAplicacao(
+        'Você não tem permissão para acessar esta partida.',
+        403,
+        'ACESSO_NEGADO',
+      );
+    }
+    if (partida.status !== 'EM_ANDAMENTO') {
+      throw new ErroAplicacao(
+        'Esta partida de Mico Tower já foi encerrada.',
+        409,
+        'PARTIDA_JA_ENCERRADA',
+      );
+    }
+    return partida;
+  }
+
+  function finalizarTorreComPremioMemoria(
+    partida: (typeof partidasTorre)[number],
+    usuario: UsuarioRegistro,
+    statusFinal: 'CASHOUT' | 'VITORIA_COMPLETA',
+    multiplicadorFinal: number,
+  ): ResultadoAcaoTorre {
+    const valorPremioCentavos = calcularValorPremioTorreCentavos(
+      partida.valorApostadoCentavos,
+      multiplicadorFinal,
+    );
+    const saldoAnterior = usuario.saldoDisponivelCentavos;
+    const saldoFinal = saldoAnterior + valorPremioCentavos;
+    usuario.saldoDisponivelCentavos = saldoFinal;
+
+    const rodada: RodadaTorreRegistro = {
+      id: randomUUID(),
+      usuarioId: usuario.id,
+      tipoJogo: 'TORRE_MICO',
+      valorApostado: deCentavos(partida.valorApostadoCentavos),
+      multiplicadorAplicado: multiplicadorFinal,
+      valorPremio: deCentavos(valorPremioCentavos),
+      lucroLiquido: deCentavos(valorPremioCentavos - partida.valorApostadoCentavos),
+      rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+      margemCasaPercentual: partida.margemCasaPercentual,
+      entradaAposta: {
+        valorApostado: deCentavos(partida.valorApostadoCentavos),
+        dificuldade: partida.dificuldade,
+      },
+      resultadoSorteio: {
+        ganhou: true,
+        status: statusFinal,
+        dificuldade: partida.dificuldade,
+        andaresSuperados: partida.escolhas.length,
+        escolhas: [...partida.escolhas],
+        armadilhas: partida.armadilhas.map((a) => [...a]),
+        portaArmadilhaAtingida: null,
+        hashTorre: partida.hashTorre,
+        sementeVerificacao: partida.sementeVerificacao,
+      },
+      chaveIdempotencia: `torre-mico:rodada:${partida.id}`,
+      criadoEm: proximoTimestamp(),
+    };
+    rodadas.push(rodada);
+
+    partida.status = statusFinal;
+    partida.multiplicadorAtual = multiplicadorFinal;
+    partida.valorPremioCentavos = valorPremioCentavos;
+    partida.rodadaJogoId = rodada.id;
+    partida.encerradaEm = proximoTimestamp();
+
+    if (valorPremioCentavos > 0) {
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'PREMIO_CREDITADO',
+        valor: deCentavos(valorPremioCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:premio:${rodada.id}`,
+        descricao: `Prêmio Mico Tower (${multiplicadorFinal}x)`,
+        metadados: { rodadaId: rodada.id, partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+    }
+
+    return {
+      partida: mapearPartidaTorreMemoria(partida),
+      rodada,
+      saldo: {
+        saldoDisponivel: deCentavos(saldoFinal),
+        saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+        moeda: 'BRL',
+      },
+    };
+  }
+
+  const repositorioTorre: RepositorioTorre = {
+    async obterPartidaAtiva(usuarioId) {
+      const ativa = [...partidasTorre]
+        .reverse()
+        .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+      return ativa ? mapearPartidaTorreMemoria(ativa) : null;
+    },
+
+    async iniciarPartida(comando) {
+      const existente = partidasTorre.find(
+        (p) => p.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        const rodadaExistente = existente.rodadaJogoId
+          ? ((rodadas.find((r) => r.id === existente.rodadaJogoId) as RodadaTorreRegistro | undefined) ?? null)
+          : null;
+        return {
+          partida: mapearPartidaTorreMemoria(existente),
+          rodada: rodadaExistente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      const ativa = partidasTorre.find(
+        (p) => p.usuarioId === comando.usuarioId && p.status === 'EM_ANDAMENTO',
+      );
+      if (ativa) {
+        throw new ErroAplicacao(
+          'Você já possui uma partida de Mico Tower em andamento. Conclua ou faça cashout antes de iniciar outra.',
+          409,
+          'PARTIDA_EM_ANDAMENTO',
+        );
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para iniciar o Mico Tower.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const torre = comando.gerarTorre();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoFinal = saldoInicial - comando.valorApostadoCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const partida: (typeof partidasTorre)[number] = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        status: 'EM_ANDAMENTO',
+        dificuldade: comando.dificuldade,
+        valorApostadoCentavos: comando.valorApostadoCentavos,
+        armadilhas: torre.armadilhas,
+        escolhas: [],
+        portaArmadilhaAtingida: null,
+        sementeVerificacao: torre.sementeVerificacao,
+        hashTorre: torre.hashTorre,
+        rtpTeoricoPercentual: torre.rtpTeoricoPercentual,
+        margemCasaPercentual: torre.margemCasaPercentual,
+        multiplicadorAtual: 1,
+        valorPremioCentavos: 0,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        rodadaJogoId: null,
+        criadoEm: proximoTimestamp(),
+        encerradaEm: null,
+      };
+      partidasTorre.push(partida);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-comando.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: partida.id,
+        chaveIdempotencia: `torre-mico:aposta:${partida.id}`,
+        descricao: `Débito de aposta no Mico Tower (${comando.dificuldade})`,
+        metadados: { partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        partida: mapearPartidaTorreMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async escolherPorta(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaTorreMemoria(comando.usuarioId, comando.partidaId);
+      validarPortaTorre(partida.dificuldade, comando.porta);
+
+      const andarIndice = partida.escolhas.length;
+      if (andarIndice >= TOTAL_ANDARES_TORRE) {
+        throw new ErroAplicacao(
+          'Todos os andares desta partida já foram concluídos.',
+          409,
+          'PARTIDA_JA_ENCERRADA',
+        );
+      }
+
+      const armadilhasAndar = partida.armadilhas[andarIndice] ?? [];
+      if (armadilhasAndar.includes(comando.porta)) {
+        const rodada: RodadaTorreRegistro = {
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipoJogo: 'TORRE_MICO',
+          valorApostado: deCentavos(partida.valorApostadoCentavos),
+          multiplicadorAplicado: 0,
+          valorPremio: 0,
+          lucroLiquido: deCentavos(-partida.valorApostadoCentavos),
+          rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+          margemCasaPercentual: partida.margemCasaPercentual,
+          entradaAposta: {
+            valorApostado: deCentavos(partida.valorApostadoCentavos),
+            dificuldade: partida.dificuldade,
+          },
+          resultadoSorteio: {
+            ganhou: false,
+            status: 'DERROTA_ARMADILHA',
+            dificuldade: partida.dificuldade,
+            andaresSuperados: partida.escolhas.length,
+            escolhas: [...partida.escolhas],
+            armadilhas: partida.armadilhas.map((a) => [...a]),
+            portaArmadilhaAtingida: comando.porta,
+            hashTorre: partida.hashTorre,
+            sementeVerificacao: partida.sementeVerificacao,
+          },
+          chaveIdempotencia: `torre-mico:rodada:${partida.id}`,
+          criadoEm: proximoTimestamp(),
+        };
+        rodadas.push(rodada);
+
+        partida.status = 'DERROTA_ARMADILHA';
+        partida.portaArmadilhaAtingida = comando.porta;
+        partida.multiplicadorAtual = 0;
+        partida.valorPremioCentavos = 0;
+        partida.rodadaJogoId = rodada.id;
+        partida.encerradaEm = proximoTimestamp();
+
+        return {
+          partida: mapearPartidaTorreMemoria(partida),
+          rodada,
+          saldo: {
+            saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+        };
+      }
+
+      partida.escolhas.push(comando.porta);
+      const novoMult = calcularMultiplicadorTorre(
+        partida.dificuldade,
+        partida.escolhas.length,
+        partida.rtpTeoricoPercentual,
+      );
+      partida.multiplicadorAtual = novoMult;
+
+      if (partida.escolhas.length >= TOTAL_ANDARES_TORRE) {
+        return finalizarTorreComPremioMemoria(
+          partida,
+          usuario,
+          'VITORIA_COMPLETA',
+          novoMult,
+        );
+      }
+
+      return {
+        partida: mapearPartidaTorreMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async realizarCashout(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaTorreMemoria(comando.usuarioId, comando.partidaId);
+      if (partida.escolhas.length < 1) {
+        throw new ErroAplicacao(
+          'Avance ao menos 1 andar antes de sacar.',
+          409,
+          'CASHOUT_INDISPONIVEL',
+        );
+      }
+
+      const multFinal = calcularMultiplicadorTorre(
+        partida.dificuldade,
+        partida.escolhas.length,
+        partida.rtpTeoricoPercentual,
+      );
+
+      return finalizarTorreComPremioMemoria(partida, usuario, 'CASHOUT', multFinal);
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaTorreRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'TORRE_MICO',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
   function encerrarCrashMemoria(
     partida: (typeof partidasCrash)[number],
     usuario: UsuarioRegistro,
@@ -2857,6 +3460,8 @@ export function criarBancoMemoriaTeste(
       campoMinado: repositorioCampoMinado,
       crashFoguete: repositorioCrashFoguete,
       plinko: repositorioPlinko,
+      torre: repositorioTorre,
+      roda: repositorioRoda,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
       indicacao: repositorioIndicacao,
@@ -2879,6 +3484,7 @@ export function criarBancoMemoriaTeste(
         indicadoPorId: dados.indicadoPorId ?? null,
         saldoDisponivelCentavos: dados.saldoDisponivelCentavos ?? 0,
         saldoBloqueadoCentavos: dados.saldoBloqueadoCentavos ?? 0,
+        preferenciasAudio: { ...PREFERENCIAS_AUDIO_PADRAO },
         criadoEm: agora,
         atualizadoEm: agora,
       };

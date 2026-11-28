@@ -37,6 +37,16 @@ const esquemaAmbiente = z.object({
     .min(32, 'JWT_SECRET deve conter no mínimo 32 caracteres.'),
   JWT_EXPIRACAO: z.string().trim().min(1, 'JWT_EXPIRACAO é obrigatório.').default('15m'),
   CORS_ORIGINS: z.string().trim().default('http://localhost:3000,http://localhost:3001'),
+  PROVEDOR_DEPOSITO: z.enum(['mercadopago', 'asaas']).default('mercadopago'),
+  MERCADOPAGO_ACCESS_TOKEN: z.string().trim().optional().default(''),
+  MERCADOPAGO_WEBHOOK_SECRET: z.string().trim().optional().default(''),
+  MERCADOPAGO_NOTIFICATION_URL: z.string().trim().optional().default(''),
+  MERCADOPAGO_EXPIRACAO_MINUTOS: z.coerce
+    .number()
+    .int('MERCADOPAGO_EXPIRACAO_MINUTOS deve ser inteiro.')
+    .min(5)
+    .max(1440)
+    .default(30),
   ASAAS_AMBIENTE: z.enum(['sandbox', 'production']).default('sandbox'),
   ASAAS_API_KEY: z.string().trim().optional().default(''),
   ASAAS_WEBHOOK_TOKEN: z.string().trim().optional().default(''),
@@ -54,6 +64,11 @@ export interface ConfiguracaoAmbiente {
   jwtSecret: string;
   jwtExpiracao: string;
   origensCors: string[];
+  provedorDeposito: 'mercadopago' | 'asaas';
+  mercadoPagoAccessToken: string;
+  mercadoPagoWebhookSecret: string;
+  mercadoPagoNotificationUrl: string;
+  mercadoPagoExpiracaoMinutos: number;
   asaasAmbiente: 'sandbox' | 'production';
   asaasApiKey: string;
   asaasWebhookToken: string;
@@ -98,6 +113,11 @@ export function validarAmbiente(
     jwtSecret: dados.JWT_SECRET,
     jwtExpiracao: dados.JWT_EXPIRACAO,
     origensCors,
+    provedorDeposito: dados.PROVEDOR_DEPOSITO,
+    mercadoPagoAccessToken: dados.MERCADOPAGO_ACCESS_TOKEN,
+    mercadoPagoWebhookSecret: dados.MERCADOPAGO_WEBHOOK_SECRET,
+    mercadoPagoNotificationUrl: dados.MERCADOPAGO_NOTIFICATION_URL,
+    mercadoPagoExpiracaoMinutos: dados.MERCADOPAGO_EXPIRACAO_MINUTOS,
     asaasAmbiente: dados.ASAAS_AMBIENTE,
     asaasApiKey: dados.ASAAS_API_KEY,
     asaasWebhookToken: dados.ASAAS_WEBHOOK_TOKEN,

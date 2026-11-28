@@ -8,9 +8,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDownToLine,
   Bomb,
+  Castle,
+  CheckCircle2,
   Crown,
   Dices,
   Disc3,
+  Download,
   Flame,
   Gift,
   LayoutGrid,
@@ -19,6 +22,7 @@ import {
   Plus,
   QrCode,
   Rocket,
+  ShieldCheck,
   Sparkles,
   Volume2,
   VolumeX,
@@ -26,10 +30,13 @@ import {
   X,
 } from 'lucide-react';
 import { Botao, classesBotao, Esqueleto } from '@/componentes/ui/indice';
+import { useAudio } from '@/audio/AudioContexto';
+import { PainelAudio } from '@/componentes/PainelAudio';
 import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
+import { usePwa } from '@/contextos/PwaContexto';
 import { formatarBrl } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
-import { alternarSom, somEstaAtivo, tocarCliqueBotao } from '@/utilitarios/somJogo';
+import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
   {
@@ -49,6 +56,18 @@ const JOGOS_DRAWER = [
     rotulo: 'Plinko',
     imagem: '/imagens/jogo-plinko.jpg',
     icone: Sparkles,
+  },
+  {
+    href: '/jogos/torre',
+    rotulo: 'Torre',
+    imagem: '/imagens/jogo-torre.jpg',
+    icone: Castle,
+  },
+  {
+    href: '/jogos/roda',
+    rotulo: 'Roda Mico',
+    imagem: '/imagens/jogo-roda.jpg',
+    icone: Disc3,
   },
   {
     href: '/jogos/campo-minado',
@@ -78,11 +97,14 @@ const JOGOS_DRAWER = [
 
 const ATALHOS_DRAWER = [
   { href: '/indicacoes', rotulo: 'Indique & Ganhe', icone: Gift, destaque: true },
+  { href: '/seguranca', rotulo: 'Segurança & Senha', icone: ShieldCheck, destaque: false },
   { href: '/carteira', rotulo: 'Depósito Pix', icone: QrCode, destaque: false },
   { href: '/carteira', rotulo: 'Saque Pix', icone: ArrowDownToLine, destaque: false },
   { href: '/jogos/tigre-da-sorte', rotulo: 'Tigre 3×3', icone: Flame, destaque: false },
   { href: '/jogos/crash', rotulo: 'Crash Foguete', icone: Rocket, destaque: false },
   { href: '/jogos/plinko', rotulo: 'Plinko Mico', icone: Sparkles, destaque: false },
+  { href: '/jogos/torre', rotulo: 'Mico Tower', icone: Castle, destaque: false },
+  { href: '/jogos/roda', rotulo: 'Roda do Mico', icone: Disc3, destaque: false },
   { href: '/jogos/campo-minado', rotulo: 'Campo Minado', icone: Bomb, destaque: false },
 ];
 
@@ -96,8 +118,15 @@ function obterIniciais(nomeCompleto: string): string {
 export function BarraNavegacao() {
   const caminhoAtual = usePathname();
   const { usuario, carregando, sair } = useAutenticacao();
+  const { preferencias, alternarSomGeral } = useAudio();
+  const {
+    instalado: appInstalado,
+    podeInstalarNativo,
+    ehIosSafari,
+    instalarApp,
+    abrirModalIos,
+  } = usePwa();
 
-  const [somAtivo, setSomAtivo] = useState(true);
   const [menuAberto, setMenuAberto] = useState(false);
   const [deltaSaldo, setDeltaSaldo] = useState<{
     valor: number;
@@ -106,10 +135,7 @@ export function BarraNavegacao() {
   const saldoAnteriorRef = useRef<number | null>(null);
 
   const ehLobby = caminhoAtual === '/';
-
-  useEffect(() => {
-    setSomAtivo(somEstaAtivo());
-  }, []);
+  const somAtivo = preferencias.ativo;
 
   useEffect(() => {
     setMenuAberto(false);
@@ -156,8 +182,7 @@ export function BarraNavegacao() {
   }, [usuario?.saldoDisponivel, usuario]);
 
   function lidarComAlternarSom() {
-    const proximo = alternarSom();
-    setSomAtivo(proximo);
+    alternarSomGeral();
   }
 
   function alternarMenuLateral() {
@@ -212,8 +237,9 @@ export function BarraNavegacao() {
             </Link>
           </div>
 
-          {/* Direita: Entrar/Registro ou Saldo/+Pix */}
+          {/* Direita: Painel de Áudio + Entrar/Registro ou Saldo/+Pix */}
           <div className="flex shrink-0 items-center gap-2">
+            <PainelAudio />
             {carregando ? (
               <Esqueleto className="h-9 w-36 rounded-lg" />
             ) : usuario ? (
@@ -485,6 +511,31 @@ export function BarraNavegacao() {
               </div>
 
               <div className="mt-4 space-y-2 border-t border-[#34414D] pt-3">
+                {appInstalado ? (
+                  <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[#01DA7F]/30 bg-[#01DA7F]/10 px-3 py-2 text-[11px] font-bold text-[#01DA7F]">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    App instalado
+                  </div>
+                ) : podeInstalarNativo || ehIosSafari ? (
+                  <Botao
+                    variante="secundario"
+                    tamanho="md"
+                    larguraTotal
+                    onClick={() => {
+                      tocarCliqueBotao();
+                      setMenuAberto(false);
+                      if (podeInstalarNativo) {
+                        void instalarApp();
+                      } else {
+                        abrirModalIos();
+                      }
+                    }}
+                  >
+                    <Download className="h-4 w-4 text-[#01DA7F]" aria-hidden="true" />
+                    Instalar App Mico Mania
+                  </Botao>
+                ) : null}
+
                 {usuario ? (
                   <>
                     <Link

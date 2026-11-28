@@ -52,7 +52,7 @@ export function Modal({
           role="dialog"
           aria-modal="true"
           aria-labelledby={idTitulo}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4"
         >
           <motion.div
             initial={{ opacity: 0 }}
@@ -70,15 +70,15 @@ export function Modal({
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'superficie-ouro relative z-10 flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl border border-amber-400/25',
+              'superficie-ouro relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-400/25',
               larguraMaxClass,
             )}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[#2b231d] px-6 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#2b231d] px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
               <div className="min-w-0">
                 <h2
                   id={idTitulo}
-                  className="font-[family-name:var(--font-display)] text-lg font-bold text-[#f6f1e9]"
+                  className="font-[family-name:var(--font-display)] text-base font-bold text-[#f6f1e9] sm:text-lg"
                 >
                   {titulo}
                 </h2>
@@ -97,10 +97,10 @@ export function Modal({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+            <div className="flex-1 overflow-y-auto px-3 py-3.5 sm:px-6 sm:py-5">{children}</div>
 
             {rodape && (
-              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#2b231d] bg-[#0e0c0a]/90 px-6 py-4">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#2b231d] bg-[#0e0c0a]/90 px-4 py-3 sm:px-6 sm:py-4">
                 {rodape}
               </div>
             )}

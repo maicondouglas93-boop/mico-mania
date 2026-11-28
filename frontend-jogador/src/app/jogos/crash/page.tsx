@@ -1,11 +1,9 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowLeft,
   BookOpen,
   CheckCircle2,
   Coins,
@@ -16,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CelebracaoPremio, ValorAnimado } from '@/componentes/CelebracaoPremio';
 import { ControlesAposta } from '@/componentes/ControlesAposta';
+import { ModalPalcoJogo } from '@/componentes/ModalPalcoJogo';
 import {
   Alerta,
   Badge,
@@ -49,12 +48,22 @@ import {
   formatarMultiplicador,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
+import { useAudioJogo } from '@/audio/useAudioJogo';
 import {
+  atualizarMotorCrash,
+  iniciarMotorCrash,
+  pararMotorCrash,
   tocarCliqueBotao,
   tocarExplosaoCrash,
+  tocarFicha,
   tocarLancamentoFoguete,
+  tocarMoedas,
+  tocarPulsoMultiplicadorCrash,
+  tocarSelecao,
   tocarVitoria,
 } from '@/utilitarios/somJogo';
+
+const MARCOS_MULTIPLICADOR_CRASH = [1.5, 2, 3, 5, 8, 12, 20, 50];
 
 const ATALHOS_VALOR = [1, 5, 10, 25, 50, 100];
 const ATALHOS_AUTO_CASHOUT: Array<{ rotulo: string; valor: string }> = [
@@ -84,6 +93,7 @@ async function verificarSha256Crash(
 }
 
 export default function PaginaCrashFoguete() {
+  useAudioJogo('crash');
   const { usuario, token, atualizarSaldoLocal } = useAutenticacao();
   const { notificar } = useNotificacoes();
 
@@ -111,6 +121,7 @@ export default function PaginaCrashFoguete() {
 
   const diferencaRelogioRef = useRef(0);
   const autoCashoutDisparadoRef = useRef<string | null>(null);
+  const ultimoMarcoRef = useRef(-1);
   const rafRef = useRef<number | null>(null);
 
   const taxaCrescimento = regras?.taxaCrescimentoPorSeg ?? 0.14;
@@ -150,9 +161,11 @@ export default function PaginaCrashFoguete() {
       }
 
       if (partida.status === 'CASHOUT') {
+        pararMotorCrash();
         const mult = partida.multiplicadorSaque ?? partida.multiplicadorServidorAtual;
         setMultiplicadorVisual(mult);
         const epico = mult >= 4;
+        tocarMoedas();
         tocarVitoria(epico);
         setMostrarCelebracao(true);
         if (epico) {
@@ -266,10 +279,12 @@ export default function PaginaCrashFoguete() {
   // Animação 60fps sincronizada com relógio do servidor + disparo de auto-cashout
   useEffect(() => {
     if (!emVoo || !partidaAtual) {
+      pararMotorCrash();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       return;
     }
 
+    iniciarMotorCrash();
     const inicioMs = Date.parse(partidaAtual.iniciadoEm);
 
     const atualizarQuadro = () => {
@@ -280,6 +295,18 @@ export default function PaginaCrashFoguete() {
         Math.max(1, Math.floor(Math.exp(taxaCrescimento * decorridoSeg) * 100) / 100),
       );
       setMultiplicadorVisual(mult);
+      atualizarMotorCrash(mult);
+
+      let marcoAlcancado = -1;
+      for (let i = 0; i < MARCOS_MULTIPLICADOR_CRASH.length; i += 1) {
+        if (mult >= MARCOS_MULTIPLICADOR_CRASH[i]!) {
+          marcoAlcancado = i;
+        }
+      }
+      if (marcoAlcancado > ultimoMarcoRef.current) {
+        ultimoMarcoRef.current = marcoAlcancado;
+        tocarPulsoMultiplicadorCrash(marcoAlcancado);
+      }
 
       if (
         token &&
@@ -307,6 +334,7 @@ export default function PaginaCrashFoguete() {
 
     rafRef.current = requestAnimationFrame(atualizarQuadro);
     return () => {
+      pararMotorCrash();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [emVoo, partidaAtual, taxaCrescimento, token, atualizarSaldoLocal, processarEncerramento]);
@@ -349,11 +377,12 @@ export default function PaginaCrashFoguete() {
       return;
     }
 
-    tocarCliqueBotao();
+    tocarFicha();
     setErro(null);
     setMostrarCelebracao(false);
     setUltimaRodada(null);
     autoCashoutDisparadoRef.current = null;
+    ultimoMarcoRef.current = -1;
     setProcessando(true);
 
     try {
@@ -460,101 +489,174 @@ export default function PaginaCrashFoguete() {
   const retornoEstimadoEmVoo =
     (partidaAtual?.valorApostado ?? 0) * multiplicadorVisual;
 
+  const conteudoAuxiliar = (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-[#26201b] bg-[#0d0b09]/90 p-3.5 text-xs text-[#9e9386]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#d4cabd]">
+            <ShieldCheck
+              className="h-4 w-4 text-emerald-400"
+              aria-hidden="true"
+            />
+            Compromisso SHA-256 pré-voo
+          </span>
+          {hashVerificado && (
+            <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Verificado
+            </span>
+          )}
+        </div>
+        {partidaAtual ? (
+          <div className="mt-2 space-y-1 font-mono text-[11px] text-[#b5aa9c]">
+            <p className="break-all">Hash: {partidaAtual.hashRodada}</p>
+            {partidaAtual.sementeVerificacao &&
+              partidaAtual.pontoCrash !== null && (
+                <>
+                  <p className="break-all text-emerald-300/90">
+                    Semente: {partidaAtual.sementeVerificacao}
+                  </p>
+                  <p className="text-amber-300/90">
+                    Ponto de crash: {partidaAtual.pontoCrash.toFixed(2)}×
+                  </p>
+                </>
+              )}
+          </div>
+        ) : (
+          <p className="mt-1.5 leading-relaxed">
+            O ponto exato de explosão é sorteado antes da decolagem e selado via
+            SHA-256.
+          </p>
+        )}
+      </div>
+
+      <Cartao variante="padrao">
+        <CabecalhoCartao>
+          <div>
+            <TituloCartao>Seus Últimos Voos no Crash Foguete</TituloCartao>
+            <DescricaoCartao>
+              Registro auditado das suas 10 partidas encerradas mais recentes.
+            </DescricaoCartao>
+          </div>
+          {historico.length > 0 && (
+            <Badge variante="neutro" className="font-mono">
+              {historico.length} voo(s)
+            </Badge>
+          )}
+        </CabecalhoCartao>
+
+        {carregandoHistorico ? (
+          <EsqueletoTabela linhas={4} colunas={6} />
+        ) : !usuario ? (
+          <EstadoVazio
+            icone={<History className="h-5 w-5" aria-hidden="true" />}
+            titulo="Entre para acompanhar seus voos"
+            descricao="Veja o ponto de crash, saque efetuado e prêmios no Crash Foguete."
+            acao={
+              <Link
+                href="/entrar"
+                className={classesBotao({ variante: 'primario', tamanho: 'sm' })}
+              >
+                Entrar na conta
+              </Link>
+            }
+          />
+        ) : historico.length === 0 ? (
+          <EstadoVazio
+            icone={<Rocket className="h-5 w-5" aria-hidden="true" />}
+            titulo="Nenhum voo registrado"
+            descricao="Defina o valor da aposta e clique em Lançar Foguete."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#26201b] text-[#9e9386]">
+                  <th className="py-2 pr-3 font-medium">Data</th>
+                  <th className="py-2 pr-3 font-medium">Desfecho</th>
+                  <th className="py-2 pr-3 font-medium">Ponto Crash</th>
+                  <th className="py-2 pr-3 font-medium">Seu Saque</th>
+                  <th className="py-2 pr-3 font-medium">Aposta</th>
+                  <th className="py-2 text-right font-medium">Retorno</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#221c17]">
+                {historico.map((r) => (
+                  <tr key={r.id}>
+                    <td className="whitespace-nowrap py-2 pr-3 text-[#9e9386]">
+                      {formatarDataHora(r.criadoEm)}
+                    </td>
+                    <td className="py-2 pr-3">
+                      <Badge
+                        variante={
+                          r.resultadoSorteio.ganhou ? 'positivo' : 'perigo'
+                        }
+                      >
+                        {r.resultadoSorteio.ganhou ? 'Cashout' : 'Crash'}
+                      </Badge>
+                    </td>
+                    <td className="tabular-nums py-2 pr-3 font-mono text-amber-300">
+                      {r.resultadoSorteio.pontoCrash.toFixed(2)}×
+                    </td>
+                    <td className="tabular-nums py-2 pr-3 font-mono text-[#f6f1e9]">
+                      {r.resultadoSorteio.multiplicadorSaque !== null
+                        ? `${r.resultadoSorteio.multiplicadorSaque.toFixed(2)}×`
+                        : '—'}
+                    </td>
+                    <td className="tabular-nums whitespace-nowrap py-2 pr-3 font-mono text-[#d4cabd]">
+                      {formatarBrl(r.valorApostado)}
+                    </td>
+                    <td
+                      className={cn(
+                        'tabular-nums whitespace-nowrap py-2 text-right font-mono font-semibold',
+                        r.valorPremio > 0 ? 'text-emerald-400' : 'text-[#8f8477]',
+                      )}
+                    >
+                      {formatarBrl(r.valorPremio)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+    </div>
+  );
+
   return (
-    <div className="space-y-3 sm:space-y-8">
+    <ModalPalcoJogo
+      titulo={regras?.nomeExibicao || 'Crash Foguete'}
+      subtitulo="Multiplicador em tempo real • Saia antes da explosão"
+      selo="SHA-256"
+      imagem="/imagens/jogo-crash.jpg"
+      conteudoAuxiliar={conteudoAuxiliar}
+      acoesTopo={
+        <button
+          type="button"
+          aria-label="Regras do jogo"
+          onClick={() => setModalRegrasAberto(true)}
+          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#34414D] bg-[#0B141A] px-2 text-xs font-bold text-amber-200 transition hover:border-amber-400/55 sm:h-9 sm:px-2.5"
+        >
+          <BookOpen className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+          <span className="hidden sm:inline">Regras</span>
+        </button>
+      }
+    >
       <CelebracaoPremio
         ativo={mostrarCelebracao}
         epico={(partidaAtual?.multiplicadorSaque ?? 0) >= 4}
       />
 
-      {/* Cabeçalho */}
-      <div className="space-y-2 sm:space-y-3">
-        <div className="flex items-center justify-between gap-2 sm:hidden">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              href="/"
-              aria-label="Voltar ao Salão"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c2520] bg-[#14110e] text-[#c9beb0] transition hover:border-amber-400/50 hover:text-amber-300"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <div className="min-w-0">
-              <h1 className="truncate font-[family-name:var(--font-display)] text-base font-extrabold text-[#f6f1e9]">
-                {regras?.nomeExibicao || 'Crash Foguete'}
-              </h1>
-              <p className="text-[11px] text-[#9e9386]">
-                Saia antes da explosão
-              </p>
-            </div>
-          </div>
-
-          <Botao
-            variante="secundario"
-            tamanho="sm"
-            onClick={() => setModalRegrasAberto(true)}
-            className="h-8 shrink-0 px-2.5 text-xs"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-            Regras
-          </Botao>
-        </div>
-
-        <Link
-          href="/"
-          className="hidden items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:inline-flex"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Voltar ao Salão
-        </Link>
-
-        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <Image
-              src="/imagens/jogo-crash.jpg"
-              alt="Crash Foguete"
-              width={60}
-              height={60}
-              className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-amber-400/50"
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate font-[family-name:var(--font-display)] text-xl font-extrabold text-[#f6f1e9] sm:text-2xl">
-                  {regras?.nomeExibicao || 'Crash Foguete'}
-                </h1>
-                <Badge variante="ouro">MULTIPLICADOR • SHA-256</Badge>
-              </div>
-              {carregandoRegras ? (
-                <Esqueleto className="mt-1.5 h-4 w-64" />
-              ) : (
-                <p className="text-xs text-[#9e9386]">
-                  Multiplicador em tempo real • Saia antes da explosão
-                </p>
-              )}
-            </div>
-          </div>
-
-          <Botao
-            variante="secundario"
-            tamanho="sm"
-            onClick={() => setModalRegrasAberto(true)}
-          >
-            <BookOpen className="h-4 w-4 text-amber-300" aria-hidden="true" />
-            Regras do Jogo
-          </Botao>
-        </div>
-      </div>
-
-      {/* Área Principal: Palco primeiro no mobile, Controles à esquerda no desktop */}
-      <div className="grid gap-3 sm:gap-6 lg:grid-cols-12">
+      <div className="grid items-center gap-2.5 sm:gap-5 lg:grid-cols-12">
         {/* Controles */}
         <Cartao
           variante="padrao"
           preenchimento="nenhum"
-          className="order-2 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3.5 sm:p-6 lg:order-1 lg:col-span-5"
+          className="order-2 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-5 lg:order-1 lg:col-span-5"
         >
-          <form onSubmit={lidarComIniciar} className="flex flex-col gap-3 sm:gap-5">
-            {/* Botão Principal (colado ao gráfico no mobile) */}
-            <div className="order-1 space-y-2.5 lg:order-3">
+          <form onSubmit={lidarComIniciar} className="flex flex-col gap-2.5 sm:gap-4">
+            <div className="order-1 space-y-2 lg:order-3">
               {erro && <Alerta variante="erro">{erro}</Alerta>}
 
               {!usuario ? (
@@ -613,12 +715,11 @@ export default function PaginaCrashFoguete() {
               />
             </div>
 
-            {/* Auto-Cashout */}
-            <div className="order-3 space-y-2 lg:order-2">
+            <div className="order-3 space-y-1.5 lg:order-2 sm:space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="inputAutoCashout"
-                  className="text-xs font-semibold uppercase tracking-wider text-[#c9beb0]"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[#c9beb0] sm:text-xs"
                 >
                   Auto-Cashout (Opcional)
                 </label>
@@ -642,11 +743,11 @@ export default function PaginaCrashFoguete() {
                       type="button"
                       disabled={emVoo || processando}
                       onClick={() => {
-                        tocarCliqueBotao();
+                        tocarSelecao();
                         setAutoCashoutTexto(atalho.valor);
                       }}
                       className={cn(
-                        'tabular-nums rounded-xl border py-1.5 font-mono text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 disabled:cursor-not-allowed disabled:opacity-50 sm:py-2',
+                        'tabular-nums rounded-xl border py-1.5 font-mono text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 disabled:cursor-not-allowed disabled:opacity-50',
                         ativo
                           ? 'border-amber-300 bg-amber-400 text-stone-950'
                           : 'border-[#2c2520] bg-[#0d0b09] text-[#d4cabd] hover:border-amber-400/45 hover:text-white',
@@ -666,69 +767,29 @@ export default function PaginaCrashFoguete() {
                 disabled={emVoo || processando}
                 value={autoCashoutTexto}
                 onChange={(e) => setAutoCashoutTexto(e.target.value)}
-                className="tabular-nums w-full rounded-xl border border-[#2c2520] bg-[#0d0b09] px-3.5 py-2 font-mono text-xs text-white placeholder:text-[#6f665d] focus:border-amber-400 focus:outline-none disabled:opacity-60 sm:py-2.5"
+                className="tabular-nums w-full rounded-xl border border-[#2c2520] bg-[#0d0b09] px-3 py-1.5 font-mono text-xs text-white placeholder:text-[#6f665d] focus:border-amber-400 focus:outline-none disabled:opacity-60 sm:py-2"
               />
             </div>
           </form>
-
-          {/* Compromisso SHA-256 pré-voo */}
-          <div className="mt-3.5 rounded-2xl border border-[#26201b] bg-[#0d0b09]/90 p-3 text-[11px] text-[#9e9386] sm:mt-5 sm:p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#d4cabd]">
-                <ShieldCheck
-                  className="h-3.5 w-3.5 text-emerald-400"
-                  aria-hidden="true"
-                />
-                Compromisso SHA-256 pré-voo
-              </span>
-              {hashVerificado && (
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
-                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  Verificado
-                </span>
-              )}
-            </div>
-            {partidaAtual ? (
-              <div className="mt-2 space-y-1 font-mono text-[10px] text-[#b5aa9c]">
-                <p className="break-all">Hash: {partidaAtual.hashRodada}</p>
-                {partidaAtual.sementeVerificacao &&
-                  partidaAtual.pontoCrash !== null && (
-                    <>
-                      <p className="break-all text-emerald-300/90">
-                        Semente: {partidaAtual.sementeVerificacao}
-                      </p>
-                      <p className="text-amber-300/90">
-                        Ponto de crash: {partidaAtual.pontoCrash.toFixed(2)}×
-                      </p>
-                    </>
-                  )}
-              </div>
-            ) : (
-              <p className="mt-1 leading-relaxed">
-                O ponto exato de explosão é sorteado antes da decolagem e
-                selado via SHA-256.
-              </p>
-            )}
-          </div>
         </Cartao>
 
         {/* Palco do Voo (primeiro no mobile) */}
         <Cartao
           variante="padrao"
           preenchimento="nenhum"
-          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-6 lg:order-2 lg:col-span-7"
+          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-2.5 sm:p-5 lg:order-2 lg:col-span-7"
         >
-          <div className="space-y-2.5 sm:space-y-4">
-            {/* Faixa de multiplicadores recentes */}
-            <div className="flex items-center justify-between gap-2 overflow-x-auto pb-0.5 sm:pb-1">
-              <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#9e9386]">
+          <div className="space-y-2 sm:space-y-3.5">
+            <div className="flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#9e9386]">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                 Últimos Voos
               </span>
               <div className="flex items-center gap-1.5">
                 {historico.length === 0 ? (
                   <Badge variante="neutro">Sem voos recentes</Badge>
                 ) : (
-                  historico.slice(0, 7).map((item) => {
+                  historico.slice(0, 6).map((item) => {
                     const crashVal = item.resultadoSorteio.pontoCrash;
                     return (
                       <Badge
@@ -750,9 +811,8 @@ export default function PaginaCrashFoguete() {
               </div>
             </div>
 
-            {/* Gráfico Exponencial + Multiplicador Central */}
-            <div className="relative overflow-hidden rounded-2xl border border-[#2c2520] bg-gradient-to-b from-[#12100d] via-[#0c0a08] to-[#080706] p-3 sm:p-5">
-              <div className="relative aspect-[16/9] max-h-[195px] w-full sm:max-h-none">
+            <div className="relative overflow-hidden rounded-2xl border border-[#2c2520] bg-gradient-to-b from-[#12100d] via-[#0c0a08] to-[#080706] p-2.5 sm:p-4">
+              <div className="relative aspect-[16/9] max-h-[184px] w-full sm:max-h-[260px]">
                 <svg
                   viewBox="0 0 400 210"
                   className="h-full w-full"
@@ -783,7 +843,6 @@ export default function PaginaCrashFoguete() {
                     </linearGradient>
                   </defs>
 
-                  {/* Grade de fundo */}
                   {[60, 102, 144, 186].map((y) => (
                     <line
                       key={y}
@@ -805,7 +864,6 @@ export default function PaginaCrashFoguete() {
                     strokeWidth="1.2"
                   />
 
-                  {/* Curva */}
                   <path d={geometriaCurva.areaPath} fill="url(#crashAreaGrad)" />
                   <path
                     d={geometriaCurva.linePath}
@@ -821,7 +879,6 @@ export default function PaginaCrashFoguete() {
                     strokeLinecap="round"
                   />
 
-                  {/* Ponto do foguete */}
                   <circle
                     cx={geometriaCurva.fogueteX}
                     cy={geometriaCurva.fogueteY}
@@ -832,7 +889,6 @@ export default function PaginaCrashFoguete() {
                   />
                 </svg>
 
-                {/* Placar central */}
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                   <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#9e9386]">
                     {emVoo
@@ -860,7 +916,7 @@ export default function PaginaCrashFoguete() {
                   </span>
 
                   {emVoo && partidaAtual?.autoCashout && (
-                    <Badge variante="ouro" className="mt-2">
+                    <Badge variante="ouro" className="mt-1.5">
                       <Flame className="h-3 w-3 text-orange-400" aria-hidden="true" />
                       Auto-saque em {partidaAtual.autoCashout.toFixed(2)}×
                     </Badge>
@@ -870,24 +926,23 @@ export default function PaginaCrashFoguete() {
             </div>
           </div>
 
-          {/* Resultado Pós-Voo */}
-          <div aria-live="polite" className="mt-3 sm:mt-5">
+          <div aria-live="polite" className="mt-2 sm:mt-3.5">
             <AnimatePresence mode="wait">
               {partidaAtual && !emVoo && (
                 <motion.div
                   key={partidaAtual.id}
-                  initial={{ opacity: 0, y: 8 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.2 }}
                   className={cn(
-                    'rounded-2xl border p-3 text-center sm:p-4',
+                    'rounded-2xl border px-3 py-2 text-center sm:p-3.5',
                     partidaAtual.status === 'CRASH'
                       ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
                       : 'border-emerald-400/50 bg-emerald-500/12 text-emerald-200',
                   )}
                 >
-                  <p className="font-[family-name:var(--font-display)] text-base font-extrabold sm:text-lg">
+                  <p className="font-[family-name:var(--font-display)] text-sm font-extrabold sm:text-base">
                     {partidaAtual.status === 'CRASH' ? (
                       `Foguete explodiu em ${(partidaAtual.pontoCrash ?? 1).toFixed(2)}×!`
                     ) : (
@@ -898,9 +953,8 @@ export default function PaginaCrashFoguete() {
                       </>
                     )}
                   </p>
-                  <p className="tabular-nums mt-1 font-mono text-[11px] text-[#c9beb0] sm:text-xs">
-                    Ponto de crash: {(partidaAtual.pontoCrash ?? 1).toFixed(2)}× •
-                    Lucro líquido:{' '}
+                  <p className="tabular-nums mt-0.5 font-mono text-[11px] text-[#c9beb0]">
+                    Crash: {(partidaAtual.pontoCrash ?? 1).toFixed(2)}× • Lucro:{' '}
                     {ultimaRodada
                       ? `${ultimaRodada.lucroLiquido > 0 ? '+' : ''}${formatarBrl(ultimaRodada.lucroLiquido)}`
                       : formatarBrl(
@@ -913,101 +967,6 @@ export default function PaginaCrashFoguete() {
           </div>
         </Cartao>
       </div>
-
-      {/* Histórico */}
-      <Cartao variante="padrao">
-        <CabecalhoCartao>
-          <div>
-            <TituloCartao>Seus Últimos Voos no Crash Foguete</TituloCartao>
-            <DescricaoCartao>
-              Registro auditado das suas 10 partidas encerradas mais recentes.
-            </DescricaoCartao>
-          </div>
-          {historico.length > 0 && (
-            <Badge variante="neutro" className="font-mono">
-              {historico.length} voo(s)
-            </Badge>
-          )}
-        </CabecalhoCartao>
-
-        {carregandoHistorico ? (
-          <EsqueletoTabela linhas={4} colunas={6} />
-        ) : !usuario ? (
-          <EstadoVazio
-            icone={<History className="h-5 w-5" aria-hidden="true" />}
-            titulo="Entre para acompanhar seus voos"
-            descricao="Veja o ponto de crash, saque efetuado e prêmios no Crash Foguete."
-            acao={
-              <Link
-                href="/entrar"
-                className={classesBotao({ variante: 'primario', tamanho: 'sm' })}
-              >
-                Entrar na conta
-              </Link>
-            }
-          />
-        ) : historico.length === 0 ? (
-          <EstadoVazio
-            icone={<Rocket className="h-5 w-5" aria-hidden="true" />}
-            titulo="Nenhum voo registrado"
-            descricao="Defina o valor da aposta acima e clique em Lançar Foguete."
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#26201b] text-[#9e9386]">
-                  <th className="py-2 pr-3 font-medium">Data</th>
-                  <th className="py-2 pr-3 font-medium">Desfecho</th>
-                  <th className="py-2 pr-3 font-medium">Ponto Crash</th>
-                  <th className="py-2 pr-3 font-medium">Seu Saque</th>
-                  <th className="py-2 pr-3 font-medium">Aposta</th>
-                  <th className="py-2 text-right font-medium">Retorno</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#221c17]">
-                {historico.map((r) => (
-                  <tr key={r.id}>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-[#9e9386]">
-                      {formatarDataHora(r.criadoEm)}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <Badge
-                        variante={
-                          r.resultadoSorteio.ganhou ? 'positivo' : 'perigo'
-                        }
-                      >
-                        {r.resultadoSorteio.ganhou ? 'Cashout' : 'Crash'}
-                      </Badge>
-                    </td>
-                    <td className="tabular-nums py-2.5 pr-3 font-mono text-amber-300">
-                      {r.resultadoSorteio.pontoCrash.toFixed(2)}×
-                    </td>
-                    <td className="tabular-nums py-2.5 pr-3 font-mono text-[#f6f1e9]">
-                      {r.resultadoSorteio.multiplicadorSaque !== null
-                        ? `${r.resultadoSorteio.multiplicadorSaque.toFixed(2)}×`
-                        : '—'}
-                    </td>
-                    <td className="tabular-nums whitespace-nowrap py-2.5 pr-3 font-mono text-[#d4cabd]">
-                      {formatarBrl(r.valorApostado)}
-                    </td>
-                    <td
-                      className={cn(
-                        'tabular-nums whitespace-nowrap py-2.5 text-right font-mono font-semibold',
-                        r.valorPremio > 0
-                          ? 'text-emerald-400'
-                          : 'text-[#8f8477]',
-                      )}
-                    >
-                      {formatarBrl(r.valorPremio)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Cartao>
 
       {/* Modal de Regras */}
       <Modal
@@ -1038,6 +997,6 @@ export default function PaginaCrashFoguete() {
           </div>
         </div>
       </Modal>
-    </div>
+    </ModalPalcoJogo>
   );
 }

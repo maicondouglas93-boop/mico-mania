@@ -9,6 +9,13 @@ import {
   ResultadoAutenticacao,
 } from '../servicos/autenticacaoServico';
 
+const campoSenhaForte = z
+  .string({ error: 'Senha é obrigatória.' })
+  .min(8, 'A senha deve conter no mínimo 8 caracteres.')
+  .max(100, 'A senha deve conter no máximo 100 caracteres.')
+  .regex(/[A-Za-z]/, 'A senha deve conter ao menos uma letra.')
+  .regex(/\d/, 'A senha deve conter ao menos um número.');
+
 export const esquemaCadastro = z.object({
   nomeCompleto: z
     .string({ error: 'Nome completo é obrigatório.' })
@@ -28,12 +35,7 @@ export const esquemaCadastro = z.object({
     .string({ error: 'Data de nascimento é obrigatória.' })
     .trim()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de nascimento deve estar no formato AAAA-MM-DD.'),
-  senha: z
-    .string({ error: 'Senha é obrigatória.' })
-    .min(8, 'A senha deve conter no mínimo 8 caracteres.')
-    .max(100, 'A senha deve conter no máximo 100 caracteres.')
-    .regex(/[A-Za-z]/, 'A senha deve conter ao menos uma letra.')
-    .regex(/\d/, 'A senha deve conter ao menos um número.'),
+  senha: campoSenhaForte,
   codigoIndicacao: z
     .string()
     .trim()
@@ -52,8 +54,58 @@ export const esquemaLogin = z.object({
     .max(100, 'Senha excede o limite permitido.'),
 });
 
+export const esquemaRecuperarSenha = z.object({
+  email: z
+    .string({ error: 'E-mail é obrigatório.' })
+    .trim()
+    .email('E-mail inválido.'),
+  cpf: z
+    .string({ error: 'CPF é obrigatório.' })
+    .trim()
+    .min(11, 'CPF inválido.')
+    .max(14, 'CPF inválido.'),
+  codigoRecuperacao: z
+    .string({ error: 'Código ou chave de recuperação é obrigatório.' })
+    .trim()
+    .min(8, 'Código ou chave de recuperação inválido.')
+    .max(32, 'Código ou chave de recuperação inválido.'),
+  novaSenha: campoSenhaForte,
+});
+
+export const esquemaGerarChaveRecuperacao = z.object({
+  senhaAtual: z
+    .string({ error: 'Senha atual é obrigatória.' })
+    .min(1, 'Informe sua senha atual.')
+    .max(100, 'Senha excede o limite permitido.'),
+});
+
+export const esquemaAlterarSenha = z.object({
+  senhaAtual: z
+    .string({ error: 'Senha atual é obrigatória.' })
+    .min(1, 'Informe sua senha atual.')
+    .max(100, 'Senha excede o limite permitido.'),
+  novaSenha: campoSenhaForte,
+});
+
+export const esquemaPreferenciasAudio = z
+  .object({
+    ativo: z.boolean().optional(),
+    musicaAtiva: z.boolean().optional(),
+    efeitosAtivos: z.boolean().optional(),
+    volumeMusica: z.number().min(0, 'Volume mínimo é 0.').max(1, 'Volume máximo é 1.').optional(),
+    volumeEfeitos: z.number().min(0, 'Volume mínimo é 0.').max(1, 'Volume máximo é 1.').optional(),
+  })
+  .refine(
+    (dados) => Object.values(dados).some((valor) => valor !== undefined),
+    'Informe ao menos uma preferência de áudio para atualizar.',
+  );
+
 type DadosCadastro = z.infer<typeof esquemaCadastro>;
 type DadosLogin = z.infer<typeof esquemaLogin>;
+type DadosPreferenciasAudio = z.infer<typeof esquemaPreferenciasAudio>;
+type DadosRecuperarSenha = z.infer<typeof esquemaRecuperarSenha>;
+type DadosGerarChaveRecuperacao = z.infer<typeof esquemaGerarChaveRecuperacao>;
+type DadosAlterarSenha = z.infer<typeof esquemaAlterarSenha>;
 
 /** Cabeçalho que identifica qual aplicação (jogador/admin) está chamando. */
 export const CABECALHO_CONTEXTO_APP = 'x-contexto-app';
@@ -123,13 +175,16 @@ export function criarAutenticacaoControlador(
     resposta: Response,
     status: number,
     resultado: ResultadoAutenticacao,
+    extras: Record<string, unknown> = {},
   ): void {
     resposta.cookie(nomeCookieSessao(requisicao), resultado.renovacao.token, {
       ...opcoesCookieBase,
       expires: resultado.renovacao.expiraEm,
     });
     // O token de renovação nunca vai no corpo JSON (inacessível a JavaScript).
-    resposta.status(status).json({ token: resultado.token, usuario: resultado.usuario });
+    resposta
+      .status(status)
+      .json({ token: resultado.token, usuario: resultado.usuario, ...extras });
   }
 
   function limparCookie(requisicao: Request, resposta: Response): void {
@@ -140,7 +195,9 @@ export function criarAutenticacaoControlador(
     async cadastrar(requisicao: Request, resposta: Response): Promise<void> {
       const dados = obterCorpoValidado<DadosCadastro>(resposta);
       const resultado = await autenticacaoServico.cadastrar(dados, obterMetadados(requisicao));
-      responderComSessao(requisicao, resposta, 201, resultado);
+      responderComSessao(requisicao, resposta, 201, resultado, {
+        chaveRecuperacao: resultado.chaveRecuperacao,
+      });
     },
 
     async entrar(requisicao: Request, resposta: Response): Promise<void> {
@@ -178,6 +235,63 @@ export function criarAutenticacaoControlador(
       const { usuarioId } = obterUsuarioAutenticado(resposta);
       const usuario = await autenticacaoServico.obterPerfil(usuarioId);
       resposta.status(200).json({ usuario });
+    },
+
+    async atualizarPreferenciasAudio(
+      _requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { usuarioId } = obterUsuarioAutenticado(resposta);
+      const dados = obterCorpoValidado<DadosPreferenciasAudio>(resposta);
+      const resultado = await autenticacaoServico.atualizarPreferenciasAudio(
+        usuarioId,
+        dados,
+      );
+      resposta.status(200).json(resultado);
+    },
+
+    async recuperarSenha(
+      requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const dados = obterCorpoValidado<DadosRecuperarSenha>(resposta);
+      const resultado = await autenticacaoServico.recuperarSenha(
+        dados,
+        obterMetadados(requisicao),
+      );
+      limparCookie(requisicao, resposta);
+      resposta.status(200).json({
+        mensagem: 'Senha redefinida com sucesso.',
+        novaChaveRecuperacao: resultado.novaChaveRecuperacao,
+      });
+    },
+
+    async gerarChaveRecuperacao(
+      _requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { usuarioId } = obterUsuarioAutenticado(resposta);
+      const dados = obterCorpoValidado<DadosGerarChaveRecuperacao>(resposta);
+      const resultado =
+        await autenticacaoServico.gerarChaveRecuperacaoPessoalUsuario(
+          usuarioId,
+          dados,
+        );
+      resposta.status(200).json(resultado);
+    },
+
+    async alterarSenha(
+      requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { usuarioId } = obterUsuarioAutenticado(resposta);
+      const dados = obterCorpoValidado<DadosAlterarSenha>(resposta);
+      const resultado = await autenticacaoServico.alterarSenha(
+        usuarioId,
+        dados,
+        obterMetadados(requisicao),
+      );
+      responderComSessao(requisicao, resposta, 200, resultado);
     },
   };
 }

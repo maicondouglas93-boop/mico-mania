@@ -14,15 +14,20 @@ export type StatusDepositoSistema =
   | 'CANCELADO'
   | 'ESTORNADO';
 
+export type ProvedorDepositoSistema = 'MERCADOPAGO' | 'ASAAS';
+
 export interface DepositoPixRegistro {
   id: string;
   usuarioId: string;
+  provedor: ProvedorDepositoSistema;
+  provedorPagamentoId: string;
   asaasCobrancaId: string;
   asaasClienteId: string;
   valor: number;
   status: StatusDepositoSistema;
   pixCopiaECola: string | null;
   qrCodeBase64: string | null;
+  ticketUrl: string | null;
   expiraEm: string | null;
   confirmadoEm: string | null;
   chaveIdempotencia: string;
@@ -32,11 +37,13 @@ export interface DepositoPixRegistro {
 
 export interface ComandoCriarDeposito {
   usuarioId: string;
+  provedor?: ProvedorDepositoSistema;
   asaasCobrancaId: string;
   asaasClienteId: string;
   valorCentavos: number;
   pixCopiaECola: string;
   qrCodeBase64: string;
+  ticketUrl?: string | null;
   expiraEm: Date | null;
   chaveIdempotencia: string;
 }
@@ -53,6 +60,7 @@ export interface FiltroDepositos extends PaginacaoEntrada {
 }
 
 export interface RepositorioDeposito {
+  buscarPorId(id: string): Promise<DepositoPixRegistro | null>;
   buscarPorChaveIdempotencia(
     chaveIdempotencia: string,
   ): Promise<DepositoPixRegistro | null>;
@@ -84,16 +92,28 @@ export interface RepositorioDeposito {
   ): Promise<ResultadoPaginado<DepositoPixRegistro>>;
 }
 
+function normalizarProvedorDeposito(valor?: string | null): ProvedorDepositoSistema {
+  return valor === 'MERCADOPAGO' ? 'MERCADOPAGO' : 'ASAAS';
+}
+
 function mapearDepositoPrisma(registro: DepositoPrisma): DepositoPixRegistro {
+  const provedor = normalizarProvedorDeposito(
+    (registro as DepositoPrisma & { provedor?: string | null }).provedor,
+  );
   return {
     id: registro.id,
     usuarioId: registro.usuarioId,
+    provedor,
+    provedorPagamentoId: registro.asaasCobrancaId,
     asaasCobrancaId: registro.asaasCobrancaId,
     asaasClienteId: registro.asaasClienteId,
     valor: deCentavos(paraCentavos(registro.valor)),
     status: registro.status,
     pixCopiaECola: registro.pixCopiaECola,
     qrCodeBase64: registro.qrCodeBase64,
+    ticketUrl:
+      (registro as DepositoPrisma & { ticketUrl?: string | null }).ticketUrl ??
+      null,
     expiraEm: registro.expiraEm ? registro.expiraEm.toISOString() : null,
     confirmadoEm: registro.confirmadoEm
       ? registro.confirmadoEm.toISOString()
@@ -105,12 +125,19 @@ function mapearDepositoPrisma(registro: DepositoPrisma): DepositoPixRegistro {
 }
 
 /**
- * Implementação transacional do repositório de depósitos Pix via Asaas em Prisma v6.
+ * Implementação transacional do repositório de depósitos Pix (Mercado Pago e Asaas) em Prisma v6.
  */
 export function criarRepositorioDepositoPrisma(
   prisma: PrismaClient,
 ): RepositorioDeposito {
   return {
+    async buscarPorId(id) {
+      const registro = await prisma.depositoPix.findUnique({
+        where: { id },
+      });
+      return registro ? mapearDepositoPrisma(registro) : null;
+    },
+
     async buscarPorChaveIdempotencia(chaveIdempotencia) {
       const registro = await prisma.depositoPix.findUnique({
         where: { chaveIdempotencia },
@@ -136,12 +163,14 @@ export function criarRepositorioDepositoPrisma(
       const registro = await prisma.depositoPix.create({
         data: {
           usuarioId: comando.usuarioId,
+          provedor: comando.provedor ?? 'ASAAS',
           asaasCobrancaId: comando.asaasCobrancaId,
           asaasClienteId: comando.asaasClienteId,
           valor: formatarDecimalBrl(comando.valorCentavos),
           status: 'PENDENTE',
           pixCopiaECola: comando.pixCopiaECola,
           qrCodeBase64: comando.qrCodeBase64,
+          ticketUrl: comando.ticketUrl ?? null,
           expiraEm: comando.expiraEm,
           chaveIdempotencia: comando.chaveIdempotencia,
         },
@@ -236,6 +265,12 @@ export function criarRepositorioDepositoPrisma(
           },
         });
 
+        const provedor = normalizarProvedorDeposito(
+          (deposito as DepositoPrisma & { provedor?: string | null }).provedor,
+        );
+        const prefixoProvedor =
+          provedor === 'MERCADOPAGO' ? 'mercadopago' : 'asaas';
+
         await tx.lancamentoLedger.create({
           data: {
             usuarioId: deposito.usuarioId,
@@ -244,10 +279,11 @@ export function criarRepositorioDepositoPrisma(
             saldoAnterior: formatarDecimalBrl(saldoAnteriorCentavos),
             saldoPosterior: formatarDecimalBrl(saldoPosteriorCentavos),
             referenciaId: deposito.id,
-            chaveIdempotencia: `deposito:asaas:${asaasCobrancaId}`,
-            descricao: `Depósito Pix confirmado (R$ ${formatarDecimalBrl(valorCentavos)})`,
+            chaveIdempotencia: `deposito:${prefixoProvedor}:${asaasCobrancaId}`,
+            descricao: `Depósito Pix confirmado (${provedor === 'MERCADOPAGO' ? 'Mercado Pago' : 'Asaas'} • R$ ${formatarDecimalBrl(valorCentavos)})`,
             metadados: {
               depositoId: deposito.id,
+              provedor,
               asaasCobrancaId,
             },
           },

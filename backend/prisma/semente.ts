@@ -5,9 +5,11 @@ import { obterRegrasCampoMinado } from '../src/utilitarios/campoMinado';
 import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
+import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
 import { obterRegrasTigreDaSorte } from '../src/utilitarios/tigreDaSorte';
+import { obterRegrasTorre } from '../src/utilitarios/torreMico';
 import { gerarCodigoIndicacao } from '../src/utilitarios/indicacao';
 import { normalizarCpf, validarCpf } from '../src/utilitarios/validacoesBrasil';
 
@@ -237,6 +239,54 @@ async function executarSemente(): Promise<void> {
       },
     });
 
+    const regrasTorre = obterRegrasTorre();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'TORRE_MICO',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'TORRE_MICO',
+        versao: 1,
+        nomeExibicao: regrasTorre.nomeExibicao,
+        descricaoRegras: regrasTorre.descricaoRegras,
+        rtpTeoricoPercentual: regrasTorre.rtpTeoricoPercentual.toFixed(4),
+        margemCasaPercentual: regrasTorre.margemCasaPercentual.toFixed(4),
+        apostaMinima: regrasTorre.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasTorre.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasTorre as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    const regrasRoda = obterRegrasRoda();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'RODA_MICO',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'RODA_MICO',
+        versao: 1,
+        nomeExibicao: regrasRoda.nomeExibicao,
+        descricaoRegras: regrasRoda.descricaoRegras,
+        rtpTeoricoPercentual: regrasRoda.rtpTeoricoAlvoPercentual.toFixed(4),
+        margemCasaPercentual: regrasRoda.margemCasaAlvoPercentual.toFixed(4),
+        apostaMinima: regrasRoda.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasRoda.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasRoda as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
     await prisma.configuracaoIndicacao.upsert({
       where: { id: 'padrao' },
       update: {},
@@ -252,7 +302,7 @@ async function executarSemente(): Promise<void> {
     });
 
     console.info(
-      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO, CRASH_FOGUETE e PLINKO).',
+      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO, CRASH_FOGUETE, PLINKO, TORRE_MICO e RODA_MICO).',
     );
   } finally {
     await prisma.$disconnect();

@@ -16,9 +16,12 @@ import { criarRepositorioDadoJustoPrisma } from './modelos/dadoJustoModelo';
 import { criarRepositorioDepositoPrisma } from './modelos/depositoModelo';
 import { criarRepositorioIndicacaoPrisma } from './modelos/indicacaoModelo';
 import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
+import { criarRepositorioRodaPrisma } from './modelos/rodaMicoModelo';
 import { criarRepositorioRoletaPrisma } from './modelos/roletaModelo';
 import { criarRepositorioSaquePrisma } from './modelos/saqueModelo';
+import { criarRepositorioTorrePrisma } from './modelos/torreMicoModelo';
 import { ModoOperacao } from './modelos/saudeModelo';
+import { criarRepositorioRecuperacaoSenhaPrisma } from './modelos/recuperacaoSenhaModelo';
 import { criarRepositorioSessaoPrisma } from './modelos/sessaoModelo';
 import { criarRepositorioTigreDaSortePrisma } from './modelos/tigreDaSorteModelo';
 import { criarRepositorioUsuarioPrisma } from './modelos/usuarioModelo';
@@ -28,6 +31,10 @@ import {
   RepositoriosApi,
 } from './rotas/indiceRotas';
 import { ClienteAsaas, criarClienteAsaasHttp } from './servicos/asaasCliente';
+import {
+  ClienteMercadoPago,
+  criarClienteMercadoPagoHttp,
+} from './servicos/mercadoPagoCliente';
 import { SimboloCacaNiquel } from './utilitarios/cacaNiquel';
 import { GradeTigre } from './utilitarios/tigreDaSorte';
 
@@ -45,6 +52,12 @@ export interface OpcoesAplicativo {
   jwtSecret?: string;
   jwtExpiracao?: string;
   repositorios?: RepositoriosApi;
+  provedorDeposito?: 'mercadopago' | 'asaas';
+  clienteMercadoPago?: ClienteMercadoPago;
+  mercadoPagoAccessToken?: string;
+  mercadoPagoWebhookSecret?: string;
+  mercadoPagoNotificationUrl?: string;
+  mercadoPagoExpiracaoMinutos?: number;
   clienteAsaas?: ClienteAsaas;
   asaasApiKey?: string;
   asaasAmbiente?: 'sandbox' | 'production';
@@ -61,6 +74,8 @@ export interface OpcoesAplicativo {
   sortearMinasCampoMinado?: (quantidadeMinas: number) => number[];
   sortearPontoCrash?: (rtpPercentual: number) => number;
   sortearCaminhoPlinko?: (linhas: 8 | 12 | 16) => ('E' | 'D')[];
+  sortearArmadilhasTorre?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL' | 'EXTREMO') => number[][];
+  sortearSegmentoRoda?: (segmentos: 10 | 20 | 30) => number;
   obterAgoraMsCrash?: () => number;
 }
 
@@ -84,10 +99,13 @@ function resolverRepositorios(
     campoMinado: criarRepositorioCampoMinadoPrisma(prisma),
     crashFoguete: criarRepositorioCrashFoguetePrisma(prisma, obterAgoraMsCrash),
     plinko: criarRepositorioPlinkoPrisma(prisma),
+    torre: criarRepositorioTorrePrisma(prisma),
+    roda: criarRepositorioRodaPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
     indicacao: criarRepositorioIndicacaoPrisma(prisma),
     sessao: criarRepositorioSessaoPrisma(prisma),
+    recuperacaoSenha: criarRepositorioRecuperacaoSenhaPrisma(prisma),
   };
 }
 
@@ -136,6 +154,29 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
     opcoes.repositorios,
     opcoes.obterAgoraMsCrash,
   );
+  const provedorDeposito =
+    opcoes.provedorDeposito ??
+    (opcoes.clienteMercadoPago
+      ? 'mercadopago'
+      : opcoes.clienteAsaas
+        ? 'asaas'
+        : process.env.PROVEDOR_DEPOSITO === 'asaas'
+          ? 'asaas'
+          : 'mercadopago');
+  const clienteMercadoPago =
+    opcoes.clienteMercadoPago ??
+    criarClienteMercadoPagoHttp({
+      accessToken:
+        opcoes.mercadoPagoAccessToken ?? process.env.MERCADOPAGO_ACCESS_TOKEN,
+      notificationUrl:
+        opcoes.mercadoPagoNotificationUrl ??
+        process.env.MERCADOPAGO_NOTIFICATION_URL,
+      expiracaoMinutos: opcoes.mercadoPagoExpiracaoMinutos,
+    });
+  const mercadoPagoWebhookSecret =
+    opcoes.mercadoPagoWebhookSecret ??
+    process.env.MERCADOPAGO_WEBHOOK_SECRET ??
+    '';
   const clienteAsaas =
     opcoes.clienteAsaas ??
     criarClienteAsaasHttp({
@@ -208,6 +249,9 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       jwtExpiracao,
       cookieSeguro,
       duracaoSessaoDias,
+      provedorDeposito,
+      clienteMercadoPago,
+      mercadoPagoWebhookSecret,
       clienteAsaas,
       asaasWebhookToken,
       limitesRequisicoes: opcoes.limitesRequisicoes,
@@ -218,6 +262,8 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       sortearMinasCampoMinado: opcoes.sortearMinasCampoMinado,
       sortearPontoCrash: opcoes.sortearPontoCrash,
       sortearCaminhoPlinko: opcoes.sortearCaminhoPlinko,
+      sortearArmadilhasTorre: opcoes.sortearArmadilhasTorre,
+      sortearSegmentoRoda: opcoes.sortearSegmentoRoda,
     }),
   );
 

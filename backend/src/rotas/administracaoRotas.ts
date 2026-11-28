@@ -27,7 +27,11 @@ import {
   esquemaAtualizarConfiguracaoIndicacao,
   esquemaFiltroIndicacoesAdmin,
 } from '../controladores/indicacaoControlador';
-import { exigirPapel } from '../intermediarios/autenticacao';
+import {
+  exigirPapel,
+  obterUsuarioAutenticado,
+} from '../intermediarios/autenticacao';
+import { ErroAplicacao } from '../intermediarios/tratadorErros';
 import { validarRequisicao } from '../intermediarios/validarRequisicao';
 import { AuditoriaServico } from '../servicos/auditoriaServico';
 import { AutenticacaoServico } from '../servicos/autenticacaoServico';
@@ -140,6 +144,26 @@ export function criarAdministracaoRotas(
         ? await autenticacaoServico.encerrarSessoesUsuario(String(requisicao.params.id))
         : 0;
       resposta.status(200).json({ sessoesEncerradas: encerradas });
+    },
+  );
+
+  roteador.post(
+    '/usuarios/:id/codigo-recuperacao',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    async (requisicao, resposta) => {
+      if (!autenticacaoServico) {
+        throw new ErroAplicacao(
+          'Serviço de autenticação indisponível.',
+          503,
+          'SERVICO_INDISPONIVEL',
+        );
+      }
+      const { usuarioId: adminId } = obterUsuarioAutenticado(resposta);
+      const resultado = await autenticacaoServico.gerarCodigoRecuperacaoAdmin(
+        adminId,
+        String(requisicao.params.id),
+      );
+      resposta.status(201).json(resultado);
     },
   );
 

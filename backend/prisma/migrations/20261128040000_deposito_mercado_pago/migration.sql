@@ -1,0 +1,3 @@
+ALTER TABLE "depositos_pix"
+  ADD COLUMN IF NOT EXISTS "provedor" TEXT NOT NULL DEFAULT 'ASAAS',
+  ADD COLUMN IF NOT EXISTS "ticket_url" TEXT;

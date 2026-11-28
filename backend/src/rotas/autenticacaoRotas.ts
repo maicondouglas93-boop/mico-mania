@@ -1,8 +1,12 @@
 import { NextFunction, Request, RequestHandler, Response, Router } from 'express';
 import {
   criarAutenticacaoControlador,
+  esquemaAlterarSenha,
   esquemaCadastro,
+  esquemaGerarChaveRecuperacao,
   esquemaLogin,
+  esquemaPreferenciasAudio,
+  esquemaRecuperarSenha,
 } from '../controladores/autenticacaoControlador';
 import { validarRequisicao } from '../intermediarios/validarRequisicao';
 import { AutenticacaoServico } from '../servicos/autenticacaoServico';
@@ -52,6 +56,36 @@ export function criarAutenticacaoRotas(
   roteador.post('/sair', controlador.sair);
 
   roteador.get('/perfil', autenticacaoObrigatoria, controlador.perfil);
+
+  roteador.patch(
+    '/preferencias-audio',
+    autenticacaoObrigatoria,
+    validarRequisicao({ corpo: esquemaPreferenciasAudio }),
+    controlador.atualizarPreferenciasAudio,
+  );
+
+  roteador.post(
+    '/recuperar-senha',
+    limitadorAutenticacao,
+    validarRequisicao({ corpo: esquemaRecuperarSenha }),
+    controlador.recuperarSenha,
+  );
+
+  roteador.post(
+    '/chave-recuperacao/gerar',
+    autenticacaoObrigatoria,
+    limitadorAutenticacao,
+    validarRequisicao({ corpo: esquemaGerarChaveRecuperacao }),
+    controlador.gerarChaveRecuperacao,
+  );
+
+  roteador.post(
+    '/alterar-senha',
+    autenticacaoObrigatoria,
+    limitadorAutenticacao,
+    validarRequisicao({ corpo: esquemaAlterarSenha }),
+    controlador.alterarSenha,
+  );
 
   return roteador;
 }

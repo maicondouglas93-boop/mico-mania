@@ -13,6 +13,7 @@ import {
 } from './carteiraModelo';
 import { StatusSaqueSistema, TipoChavePixSistema } from './saqueModelo';
 import {
+  normalizarPreferenciasAudio,
   PapelUsuarioSistema,
   paraUsuarioPublico,
   UsuarioPublico,
@@ -25,7 +26,9 @@ export type TipoJogoSistema =
   | 'TIGRE_DA_SORTE'
   | 'CAMPO_MINADO'
   | 'CRASH_FOGUETE'
-  | 'PLINKO';
+  | 'PLINKO'
+  | 'TORRE_MICO'
+  | 'RODA_MICO';
 
 export interface ConfiguracaoJogoRegistro {
   id: string;
@@ -393,6 +396,9 @@ export function criarRepositorioAuditoriaPrisma(
             indicadoPorId: u.indicadoPorId,
             saldoDisponivelCentavos: paraCentavos(u.saldoDisponivel),
             saldoBloqueadoCentavos: paraCentavos(u.saldoBloqueado),
+            preferenciasAudio: normalizarPreferenciasAudio(u.preferenciasAudioJson),
+            chaveRecuperacaoHash: u.chaveRecuperacaoHash,
+            chaveRecuperacaoGeradaEm: u.chaveRecuperacaoGeradaEm,
             criadoEm: u.criadoEm,
             atualizadoEm: u.atualizadoEm,
           }),
@@ -471,6 +477,9 @@ export function criarRepositorioAuditoriaPrisma(
           indicadoPorId: u.indicadoPorId,
           saldoDisponivelCentavos: paraCentavos(u.saldoDisponivel),
           saldoBloqueadoCentavos: paraCentavos(u.saldoBloqueado),
+          preferenciasAudio: normalizarPreferenciasAudio(u.preferenciasAudioJson),
+          chaveRecuperacaoHash: u.chaveRecuperacaoHash,
+          chaveRecuperacaoGeradaEm: u.chaveRecuperacaoGeradaEm,
           criadoEm: u.criadoEm,
           atualizadoEm: u.atualizadoEm,
         }),
@@ -537,6 +546,9 @@ export function criarRepositorioAuditoriaPrisma(
         indicadoPorId: u.indicadoPorId,
         saldoDisponivelCentavos: paraCentavos(u.saldoDisponivel),
         saldoBloqueadoCentavos: paraCentavos(u.saldoBloqueado),
+        preferenciasAudio: normalizarPreferenciasAudio(u.preferenciasAudioJson),
+        chaveRecuperacaoHash: u.chaveRecuperacaoHash,
+        chaveRecuperacaoGeradaEm: u.chaveRecuperacaoGeradaEm,
         criadoEm: u.criadoEm,
         atualizadoEm: u.atualizadoEm,
       });

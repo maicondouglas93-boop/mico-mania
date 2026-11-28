@@ -1,15 +1,26 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { ErroAplicacao } from '../intermediarios/tratadorErros';
 import type { RepositorioIndicacao } from '../modelos/indicacaoModelo';
+import {
+  criarRepositorioRecuperacaoSenhaMemoria,
+  type RepositorioRecuperacaoSenha,
+} from '../modelos/recuperacaoSenhaModelo';
 import type { RepositorioSessao } from '../modelos/sessaoModelo';
 import {
+  normalizarPreferenciasAudio,
   paraUsuarioPublico,
+  PreferenciasAudioUsuario,
   RepositorioUsuario,
   UsuarioPublico,
   UsuarioRegistro,
 } from '../modelos/usuarioModelo';
 import { normalizarCodigoIndicacao } from '../utilitarios/indicacao';
 import { assinarTokenAcesso } from '../utilitarios/jwt';
+import {
+  gerarChaveRecuperacaoPessoal,
+  gerarCodigoTemporarioAdmin,
+  normalizarCodigoRecuperacao,
+} from '../utilitarios/recuperacaoSenha';
 import { gerarHashSenha, verificarSenha } from '../utilitarios/senha';
 import {
   ehMaiorDeIdade,
@@ -21,6 +32,7 @@ export interface DependenciasAutenticacaoServico {
   repositorioUsuario: RepositorioUsuario;
   repositorioSessao: RepositorioSessao;
   repositorioIndicacao?: RepositorioIndicacao;
+  repositorioRecuperacaoSenha?: RepositorioRecuperacaoSenha;
   jwtSecret: string;
   jwtExpiracao: string;
   /** Validade (deslizante) da sessão persistente em dias. Padrão: 30. */
@@ -58,14 +70,69 @@ export interface ResultadoAutenticacao extends RespostaAutenticacao {
   renovacao: { token: string; expiraEm: Date };
 }
 
+export interface ResultadoCadastro extends ResultadoAutenticacao {
+  chaveRecuperacao: string;
+}
+
+export interface EntradaRecuperarSenha {
+  email: string;
+  cpf: string;
+  codigoRecuperacao: string;
+  novaSenha: string;
+}
+
+export interface EntradaGerarChaveRecuperacao {
+  senhaAtual: string;
+}
+
+export interface EntradaAlterarSenha {
+  senhaAtual: string;
+  novaSenha: string;
+}
+
+export interface ResultadoCodigoTemporarioAdmin {
+  codigoTemporario: string;
+  expiraEm: string;
+  validadeMinutos: number;
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+  };
+}
+
+export type EntradaPreferenciasAudio = Partial<PreferenciasAudioUsuario>;
+
 export interface AutenticacaoServico {
-  cadastrar(entrada: EntradaCadastro, meta?: MetadadosSessao): Promise<ResultadoAutenticacao>;
+  cadastrar(entrada: EntradaCadastro, meta?: MetadadosSessao): Promise<ResultadoCadastro>;
   entrar(entrada: EntradaLogin, meta?: MetadadosSessao): Promise<ResultadoAutenticacao>;
   renovar(tokenRenovacao: string | undefined, meta?: MetadadosSessao): Promise<ResultadoAutenticacao>;
   sair(tokenRenovacao: string | undefined): Promise<void>;
   encerrarSessoesUsuario(usuarioId: string): Promise<number>;
   contarSessoesAtivas(usuarioId: string): Promise<number>;
   obterPerfil(usuarioId: string): Promise<UsuarioPublico>;
+  atualizarPreferenciasAudio(
+    usuarioId: string,
+    entrada: EntradaPreferenciasAudio,
+  ): Promise<{ preferenciasAudio: PreferenciasAudioUsuario; usuario: UsuarioPublico }>;
+  gerarChaveRecuperacaoPessoalUsuario(
+    usuarioId: string,
+    entrada: EntradaGerarChaveRecuperacao,
+  ): Promise<{ chaveRecuperacao: string; usuario: UsuarioPublico }>;
+  alterarSenha(
+    usuarioId: string,
+    entrada: EntradaAlterarSenha,
+    meta?: MetadadosSessao,
+  ): Promise<ResultadoAutenticacao>;
+  gerarCodigoRecuperacaoAdmin(
+    adminId: string,
+    usuarioAlvoId: string,
+    validadeMinutos?: number,
+  ): Promise<ResultadoCodigoTemporarioAdmin>;
+  recuperarSenha(
+    entrada: EntradaRecuperarSenha,
+    meta?: MetadadosSessao,
+  ): Promise<{ novaChaveRecuperacao: string }>;
 }
 
 // Hash fictício no mesmo formato do scrypt para mitigar ataques de temporização no login.
@@ -96,6 +163,9 @@ export function criarAutenticacaoServico(
     jwtSecret,
     jwtExpiracao,
   } = dependencias;
+  const repositorioRecuperacaoSenha =
+    dependencias.repositorioRecuperacaoSenha ??
+    criarRepositorioRecuperacaoSenhaMemoria();
   const duracaoSessaoMs = (dependencias.duracaoSessaoDias ?? 30) * 24 * 60 * 60 * 1000;
 
   async function abrirSessao(
@@ -170,7 +240,11 @@ export function criarAutenticacaoServico(
         );
       }
 
-      const senhaHash = await gerarHashSenha(entrada.senha);
+      const chaveRecuperacao = gerarChaveRecuperacaoPessoal();
+      const [senhaHash, chaveRecuperacaoHash] = await Promise.all([
+        gerarHashSenha(entrada.senha),
+        gerarHashSenha(chaveRecuperacao),
+      ]);
 
       let indicador: UsuarioRegistro | null = null;
       const codigoInformado = entrada.codigoIndicacao?.trim();
@@ -194,6 +268,8 @@ export function criarAutenticacaoServico(
         senhaHash,
         papel: 'JOGADOR',
         indicadoPorId: indicador?.id ?? null,
+        chaveRecuperacaoHash,
+        chaveRecuperacaoGeradaEm: new Date(),
       });
 
       if (indicador && repositorioIndicacao) {
@@ -213,7 +289,11 @@ export function criarAutenticacaoServico(
         }
       }
 
-      return semIdSessao(await abrirSessao(usuario, meta));
+      const sessaoAberta = semIdSessao(await abrirSessao(usuario, meta));
+      return {
+        ...sessaoAberta,
+        chaveRecuperacao,
+      };
     },
 
     async entrar(entrada, meta) {
@@ -338,6 +418,268 @@ export function criarAutenticacaoServico(
       }
 
       return paraUsuarioPublico(usuario);
+    },
+
+    async atualizarPreferenciasAudio(usuarioId, entrada) {
+      const usuario = await repositorioUsuario.buscarPorId(usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao(
+          'Usuário não encontrado.',
+          404,
+          'USUARIO_NAO_ENCONTRADO',
+        );
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao(
+          'Esta conta encontra-se desativada.',
+          403,
+          'USUARIO_INATIVO',
+        );
+      }
+
+      const mescladas = normalizarPreferenciasAudio(entrada, usuario.preferenciasAudio);
+      const atualizado = await repositorioUsuario.atualizarPreferenciasAudio(
+        usuarioId,
+        mescladas,
+      );
+
+      return {
+        preferenciasAudio: atualizado.preferenciasAudio,
+        usuario: paraUsuarioPublico(atualizado),
+      };
+    },
+
+    async gerarChaveRecuperacaoPessoalUsuario(usuarioId, entrada) {
+      const usuario = await repositorioUsuario.buscarPorId(usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao(
+          'Usuário não encontrado.',
+          404,
+          'USUARIO_NAO_ENCONTRADO',
+        );
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao(
+          'Esta conta encontra-se desativada.',
+          403,
+          'USUARIO_INATIVO',
+        );
+      }
+
+      const senhaValida = await verificarSenha(entrada.senhaAtual, usuario.senhaHash);
+      if (!senhaValida) {
+        throw new ErroAplicacao(
+          'A senha atual informada está incorreta.',
+          401,
+          'SENHA_ATUAL_INCORRETA',
+        );
+      }
+
+      const chaveRecuperacao = gerarChaveRecuperacaoPessoal();
+      const chaveRecuperacaoHash = await gerarHashSenha(chaveRecuperacao);
+
+      const atualizado = await repositorioUsuario.atualizarSenhaEChaveRecuperacao(
+        usuarioId,
+        {
+          chaveRecuperacaoHash,
+          chaveRecuperacaoGeradaEm: new Date(),
+        },
+      );
+      await repositorioRecuperacaoSenha.revogarAtivosDoUsuario(usuarioId);
+
+      return {
+        chaveRecuperacao,
+        usuario: paraUsuarioPublico(atualizado),
+      };
+    },
+
+    async alterarSenha(usuarioId, entrada, meta) {
+      const usuario = await repositorioUsuario.buscarPorId(usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao(
+          'Usuário não encontrado.',
+          404,
+          'USUARIO_NAO_ENCONTRADO',
+        );
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao(
+          'Esta conta encontra-se desativada.',
+          403,
+          'USUARIO_INATIVO',
+        );
+      }
+
+      const senhaValida = await verificarSenha(entrada.senhaAtual, usuario.senhaHash);
+      if (!senhaValida) {
+        throw new ErroAplicacao(
+          'A senha atual informada está incorreta.',
+          401,
+          'SENHA_ATUAL_INCORRETA',
+        );
+      }
+
+      const igualAtual = await verificarSenha(entrada.novaSenha, usuario.senhaHash);
+      if (igualAtual) {
+        throw new ErroAplicacao(
+          'A nova senha deve ser diferente da senha atual.',
+          400,
+          'SENHA_IGUAL_ATUAL',
+        );
+      }
+
+      const novaSenhaHash = await gerarHashSenha(entrada.novaSenha);
+      const atualizado = await repositorioUsuario.atualizarSenhaEChaveRecuperacao(
+        usuarioId,
+        { senhaHash: novaSenhaHash },
+      );
+
+      await Promise.all([
+        repositorioSessao.revogarTodasDoUsuario(usuarioId),
+        repositorioRecuperacaoSenha.revogarAtivosDoUsuario(usuarioId),
+      ]);
+
+      return semIdSessao(await abrirSessao(atualizado, meta));
+    },
+
+    async gerarCodigoRecuperacaoAdmin(adminId, usuarioAlvoId, validadeMinutos = 30) {
+      const alvo = await repositorioUsuario.buscarPorId(usuarioAlvoId);
+      if (!alvo) {
+        throw new ErroAplicacao(
+          'Usuário não encontrado.',
+          404,
+          'USUARIO_NAO_ENCONTRADO',
+        );
+      }
+      if (!alvo.ativo) {
+        throw new ErroAplicacao(
+          'Reative a conta antes de gerar um código temporário de recuperação.',
+          400,
+          'USUARIO_INATIVO',
+        );
+      }
+      if (alvo.papel === 'ADMINISTRADOR') {
+        throw new ErroAplicacao(
+          'Códigos temporários de contingência são exclusivos para contas de jogadores.',
+          403,
+          'OPERACAO_NAO_PERMITIDA',
+        );
+      }
+
+      const minutos = Math.max(5, Math.min(120, Math.round(validadeMinutos)));
+      const expiraEm = new Date(Date.now() + minutos * 60_000);
+      const codigoTemporario = gerarCodigoTemporarioAdmin();
+      const codigoHash = await gerarHashSenha(codigoTemporario);
+
+      await repositorioRecuperacaoSenha.criarSubstituindoAtivos({
+        usuarioId: alvo.id,
+        geradoPorAdminId: adminId,
+        codigoHash,
+        expiraEm,
+      });
+
+      return {
+        codigoTemporario,
+        expiraEm: expiraEm.toISOString(),
+        validadeMinutos: minutos,
+        usuario: {
+          id: alvo.id,
+          nomeCompleto: alvo.nomeCompleto,
+          email: alvo.email,
+        },
+      };
+    },
+
+    async recuperarSenha(entrada, meta) {
+      const erroGenerico = () =>
+        new ErroAplicacao(
+          'Dados cadastrais ou código de recuperação inválidos ou expirados.',
+          401,
+          'CREDENCIAIS_RECUPERACAO_INVALIDAS',
+        );
+
+      const emailNormalizado = entrada.email.trim().toLowerCase();
+      const cpfLimpo = normalizarCpf(entrada.cpf);
+      if (!validarCpf(cpfLimpo)) {
+        throw new ErroAplicacao('CPF informado é inválido.', 400, 'CPF_INVALIDO');
+      }
+
+      const codigoNorm = normalizarCodigoRecuperacao(entrada.codigoRecuperacao);
+      if (codigoNorm.tipo === 'INVALIDO') {
+        await verificarSenha('codigo-invalido', HASH_FICTICIO_TIMING);
+        throw erroGenerico();
+      }
+
+      const usuario = await repositorioUsuario.buscarPorEmail(emailNormalizado);
+      if (
+        !usuario ||
+        !usuario.ativo ||
+        !usuario.cpf ||
+        normalizarCpf(usuario.cpf) !== cpfLimpo
+      ) {
+        await verificarSenha(codigoNorm.canonico, HASH_FICTICIO_TIMING);
+        throw erroGenerico();
+      }
+
+      if (codigoNorm.tipo === 'TEMPORARIO') {
+        const codigoAtivo = await repositorioRecuperacaoSenha.buscarAtivoDoUsuario(
+          usuario.id,
+        );
+        if (!codigoAtivo) {
+          await verificarSenha(codigoNorm.canonico, HASH_FICTICIO_TIMING);
+          throw erroGenerico();
+        }
+
+        const valido = await verificarSenha(
+          codigoNorm.canonico,
+          codigoAtivo.codigoHash,
+        );
+        if (!valido) {
+          await repositorioRecuperacaoSenha.registrarTentativaFalha(
+            codigoAtivo.id,
+          );
+          throw erroGenerico();
+        }
+
+        const consumiu = await repositorioRecuperacaoSenha.consumirSeAtivo(
+          codigoAtivo.id,
+          meta?.ip ?? null,
+        );
+        if (!consumiu) {
+          throw erroGenerico();
+        }
+      } else {
+        if (!usuario.chaveRecuperacaoHash) {
+          await verificarSenha(codigoNorm.canonico, HASH_FICTICIO_TIMING);
+          throw erroGenerico();
+        }
+
+        const chaveValida = await verificarSenha(
+          codigoNorm.canonico,
+          usuario.chaveRecuperacaoHash,
+        );
+        if (!chaveValida) {
+          throw erroGenerico();
+        }
+
+        await repositorioRecuperacaoSenha.revogarAtivosDoUsuario(usuario.id);
+      }
+
+      const novaChaveRecuperacao = gerarChaveRecuperacaoPessoal();
+      const [novaSenhaHash, novaChaveHash] = await Promise.all([
+        gerarHashSenha(entrada.novaSenha),
+        gerarHashSenha(novaChaveRecuperacao),
+      ]);
+
+      await repositorioUsuario.atualizarSenhaEChaveRecuperacao(usuario.id, {
+        senhaHash: novaSenhaHash,
+        chaveRecuperacaoHash: novaChaveHash,
+        chaveRecuperacaoGeradaEm: new Date(),
+      });
+
+      await repositorioSessao.revogarTodasDoUsuario(usuario.id);
+
+      return { novaChaveRecuperacao };
     },
   };
 }

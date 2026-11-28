@@ -50,6 +50,12 @@ export function criarCarteiraRotas(
   );
 
   roteador.post(
+    '/depositos/:id/verificar',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorDeposito.verificarDepositoJogador,
+  );
+
+  roteador.post(
     '/saques',
     validarRequisicao({ corpo: esquemaSolicitarSaque }),
     controlador.solicitarSaque,

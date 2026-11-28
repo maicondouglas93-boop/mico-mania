@@ -18,7 +18,7 @@ import {
 import { paraCentavos } from '../utilitarios/moeda';
 import { normalizarCpf, validarCpf } from '../utilitarios/validacoesBrasil';
 
-export const VALOR_MINIMO_SAQUE_CENTAVOS = 1000; // R$ 10,00
+export const VALOR_MINIMO_SAQUE_CENTAVOS = 3_000; // R$ 30,00
 
 export interface DependenciasCarteiraServico {
   repositorioCarteira: RepositorioCarteira;

@@ -44,6 +44,8 @@ enum TipoJogo {
   CAMPO_MINADO
   CRASH_FOGUETE
   PLINKO
+  TORRE_MICO
+  RODA_MICO
 
   @@map("tipos_jogo")
 }
@@ -65,6 +67,26 @@ enum StatusPartidaCampoMinado {
   DERROTA_MINA
 
   @@map("status_partida_campo_minado")
+}
+
+/// Ciclo de vida de uma partida do Mico Tower (8 andares).
+enum StatusPartidaTorre {
+  EM_ANDAMENTO
+  CASHOUT
+  VITORIA_COMPLETA
+  DERROTA_ARMADILHA
+
+  @@map("status_partida_torre")
+}
+
+/// Níveis de dificuldade do Mico Tower.
+enum DificuldadeTorre {
+  FACIL
+  MEDIO
+  DIFICIL
+  EXTREMO
+
+  @@map("dificuldade_torre")
 }
 
 /// Tipos de chave Pix aceitos nas solicitações de saque manual.
@@ -133,9 +155,12 @@ model Usuario {
   // Saldo livre para apostas e solicitação de saques (em BRL), atualizado atomicamente com o ledger.
   saldoDisponivel  Decimal      @default(0.00) @map("saldo_disponivel") @db.Decimal(18, 2)
   // Saldo reservado para saques em processamento/aprovação (em BRL).
-  saldoBloqueado   Decimal      @default(0.00) @map("saldo_bloqueado") @db.Decimal(18, 2)
-  criadoEm         DateTime     @default(now()) @map("criado_em")
-  atualizadoEm     DateTime     @updatedAt @map("atualizado_em")
+  saldoBloqueado           Decimal      @default(0.00) @map("saldo_bloqueado") @db.Decimal(18, 2)
+  preferenciasAudioJson    Json?        @map("preferencias_audio_json")
+  chaveRecuperacaoHash     String?      @map("chave_recuperacao_hash")
+  chaveRecuperacaoGeradaEm DateTime?    @map("chave_recuperacao_gerada_em")
+  criadoEm                 DateTime     @default(now()) @map("criado_em")
+  atualizadoEm             DateTime     @updatedAt @map("atualizado_em")
 
   indicadoPor          Usuario?                     @relation("IndicadorIndicados", fields: [indicadoPorId], references: [id], onDelete: SetNull)
   indicados            Usuario[]                    @relation("IndicadorIndicados")
@@ -143,19 +168,42 @@ model Usuario {
   indicacaoRecebida    Indicacao?                   @relation("IndicacaoRecebida")
   configuracoesIndicacaoAtualizadas ConfiguracaoIndicacao[]
 
-  lancamentosLedger    LancamentoLedger[]
-  configuracoesCriadas ConfiguracaoMatematicaJogo[]
-  saquesSolicitados    SolicitacaoSaque[] @relation("SaquesSolicitados")
-  saquesAvaliados      SolicitacaoSaque[] @relation("SaquesAvaliados")
-  rodadasJogo          RodadaJogo[]
-  partidasCampoMinado  PartidaCampoMinado[]
-  partidasCrash        PartidaCrash[]
-  depositosPix         DepositoPix[]
+  lancamentosLedger         LancamentoLedger[]
+  configuracoesCriadas      ConfiguracaoMatematicaJogo[]
+  saquesSolicitados         SolicitacaoSaque[]       @relation("SaquesSolicitados")
+  saquesAvaliados           SolicitacaoSaque[]       @relation("SaquesAvaliados")
+  rodadasJogo               RodadaJogo[]
+  partidasCampoMinado       PartidaCampoMinado[]
+  partidasTorre             PartidaTorre[]
+  partidasCrash             PartidaCrash[]
+  depositosPix              DepositoPix[]
+  codigosRecuperacao        CodigoRecuperacaoSenha[] @relation("CodigosRecuperacaoUsuario")
+  codigosRecuperacaoGerados CodigoRecuperacaoSenha[] @relation("CodigosRecuperacaoAdmin")
 
   sessoes SessaoAutenticacao[]
 
   @@index([indicadoPorId])
   @@map("usuarios")
+}
+
+/// Código temporário de uso único gerado por administrador para contingência de recuperação de senha.
+model CodigoRecuperacaoSenha {
+  id               String    @id @default(uuid())
+  usuarioId        String    @map("usuario_id")
+  geradoPorAdminId String?   @map("gerado_por_admin_id")
+  codigoHash       String    @map("codigo_hash")
+  tentativasFalhas Int       @default(0) @map("tentativas_falhas")
+  expiraEm         DateTime  @map("expira_em")
+  usadoEm          DateTime? @map("usado_em")
+  revogadoEm       DateTime? @map("revogado_em")
+  ipUso            String?   @map("ip_uso") @db.VarChar(64)
+  criadoEm         DateTime  @default(now()) @map("criado_em")
+
+  usuario        Usuario  @relation("CodigosRecuperacaoUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
+  geradoPorAdmin Usuario? @relation("CodigosRecuperacaoAdmin", fields: [geradoPorAdminId], references: [id], onDelete: SetNull)
+
+  @@index([usuarioId, usadoEm, revogadoEm])
+  @@map("codigos_recuperacao_senha")
 }
 
 /// Sessões de login persistentes (refresh token rotativo, armazenado apenas como hash SHA-256).
@@ -277,16 +325,18 @@ model RodadaJogo {
   @@map("rodadas_jogos")
 }
 
-/// Registro de depósitos Pix gerados e confirmados via Asaas.
+/// Registro de depósitos Pix gerados e confirmados (Mercado Pago ou Asaas).
 model DepositoPix {
   id                String            @id @default(uuid())
   usuarioId         String            @map("usuario_id")
+  provedor          String            @default("ASAAS") @map("provedor")
   asaasCobrancaId   String            @unique @map("asaas_cobranca_id")
   asaasClienteId    String            @map("asaas_cliente_id")
   valor             Decimal           @db.Decimal(18, 2)
   status            StatusDepositoPix @default(PENDENTE)
   pixCopiaECola     String?           @map("pix_copia_e_cola")
   qrCodeBase64      String?           @map("qr_code_base64")
+  ticketUrl         String?           @map("ticket_url")
   expiraEm          DateTime?         @map("expira_em")
   confirmadoEm      DateTime?         @map("confirmado_em")
   chaveIdempotencia String            @unique @map("chave_idempotencia")
@@ -327,6 +377,34 @@ model PartidaCampoMinado {
   @@index([usuarioId, status])
   @@index([usuarioId, criadoEm])
   @@map("partidas_campo_minado")
+}
+
+/// Partida persistida do Mico Tower (8 andares) com compromisso SHA-256 pré-rodada.
+model PartidaTorre {
+  id                     String             @id @default(uuid())
+  usuarioId              String             @map("usuario_id")
+  status                 StatusPartidaTorre @default(EM_ANDAMENTO)
+  dificuldade            DificuldadeTorre
+  valorApostado          Decimal            @map("valor_apostado") @db.Decimal(18, 2)
+  armadilhasJson         Json               @map("armadilhas_json")
+  escolhasJson           Json               @map("escolhas_json")
+  portaArmadilhaAtingida Int?               @map("porta_armadilha_atingida")
+  sementeVerificacao     String             @map("semente_verificacao")
+  hashTorre              String             @map("hash_torre")
+  rtpTeoricoPercentual   Decimal            @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  margemCasaPercentual   Decimal            @map("margem_casa_percentual") @db.Decimal(7, 4)
+  multiplicadorAtual     Decimal            @default(1.0000) @map("multiplicador_atual") @db.Decimal(10, 4)
+  valorPremio            Decimal            @default(0.00) @map("valor_premio") @db.Decimal(18, 2)
+  chaveIdempotencia      String             @unique @map("chave_idempotencia")
+  rodadaJogoId           String?            @unique @map("rodada_jogo_id")
+  criadoEm               DateTime           @default(now()) @map("criado_em")
+  encerradaEm            DateTime?          @map("encerrada_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, status])
+  @@index([usuarioId, criadoEm])
+  @@map("partidas_torre")
 }
 
 /// Partida persistida do Crash Foguete com compromisso SHA-256 pré-voo.

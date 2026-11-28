@@ -1,12 +1,12 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Disc3, History } from 'lucide-react';
+import { Disc3, History } from 'lucide-react';
 import { CelebracaoPremio, ValorAnimado } from '@/componentes/CelebracaoPremio';
 import { ControlesAposta } from '@/componentes/ControlesAposta';
+import { ModalPalcoJogo } from '@/componentes/ModalPalcoJogo';
 import {
   obterIndiceRoda,
   RodaRoletaEuropeia,
@@ -41,11 +41,18 @@ import {
   formatarMultiplicador,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
+import { useAudioJogo } from '@/audio/useAudioJogo';
 import {
+  atualizarGiroRoleta,
+  iniciarGiroRoleta,
+  pararGiroRoleta,
   tocarCliqueBotao,
   tocarDerrotaSuave,
-  tocarParadaRolo,
-  tocarTickRolo,
+  tocarFicha,
+  tocarMoedas,
+  tocarPousoRoleta,
+  tocarSelecao,
+  tocarTickRoleta,
   tocarVitoria,
 } from '@/utilitarios/somJogo';
 
@@ -102,6 +109,7 @@ function classePillCor(cor: 'VERDE' | 'VERMELHO' | 'PRETO'): string {
 }
 
 export default function PaginaRoletaEuropeia() {
+  useAudioJogo('roleta');
   const { usuario, token, atualizarSaldoLocal } = useAutenticacao();
   const { notificar } = useNotificacoes();
 
@@ -129,6 +137,7 @@ export default function PaginaRoletaEuropeia() {
   const limparTemporizadores = useCallback(() => {
     timersRef.current.forEach((t) => clearTimeout(t));
     timersRef.current = [];
+    pararGiroRoleta();
   }, []);
 
   useEffect(() => {
@@ -187,7 +196,7 @@ export default function PaginaRoletaEuropeia() {
     if (girando) return;
 
     limparTemporizadores();
-    tocarCliqueBotao();
+    tocarFicha();
     setErro(null);
     setMostrarCelebracao(false);
     setUltimaRodada(null);
@@ -208,6 +217,7 @@ export default function PaginaRoletaEuropeia() {
       const anguloDesejado = (360 - indiceAlvo * (360 / 37)) % 360;
 
       setGirando(true);
+      iniciarGiroRoleta();
       setRotacaoRoda((atual) => {
         const modAtual = ((atual % 360) + 360) % 360;
         let delta = anguloDesejado - modAtual;
@@ -218,13 +228,16 @@ export default function PaginaRoletaEuropeia() {
       const momentosTick = [
         120, 260, 420, 600, 810, 1050, 1320, 1630, 1980, 2380, 2800,
       ];
-      momentosTick.forEach((ms) => {
-        const tTick = setTimeout(() => tocarTickRolo(), ms);
+      momentosTick.forEach((ms, idx) => {
+        const tTick = setTimeout(() => {
+          atualizarGiroRoleta(idx / momentosTick.length);
+          tocarTickRoleta(idx, momentosTick.length);
+        }, ms);
         timersRef.current.push(tTick);
       });
 
       const timerFim = setTimeout(() => {
-        tocarParadaRolo(1);
+        tocarPousoRoleta();
         setGirando(false);
         setUltimaRodada(resposta.rodada);
         atualizarSaldoLocal(resposta.saldo);
@@ -233,6 +246,7 @@ export default function PaginaRoletaEuropeia() {
         if (resposta.rodada.resultadoSorteio.ganhou) {
           const epico = resposta.rodada.multiplicadorAplicado >= 10;
           setMostrarCelebracao(true);
+          tocarMoedas();
           tocarVitoria(epico);
           if (epico) {
             notificar({
@@ -250,6 +264,7 @@ export default function PaginaRoletaEuropeia() {
 
       timersRef.current.push(timerFim);
     } catch (err) {
+      pararGiroRoleta();
       setGirando(false);
       const mensagemErro =
         err instanceof ErroApi ? err.message : 'Erro ao registrar aposta.';
@@ -262,70 +277,162 @@ export default function PaginaRoletaEuropeia() {
     }
   }
 
+  const conteudoAuxiliar = (
+    <div className="space-y-4">
+      <Cartao variante="padrao">
+        <CabecalhoCartao>
+          <div>
+            <TituloCartao>Tabela de Pagamentos</TituloCartao>
+            <DescricaoCartao>
+              Retorno bruto por modalidade de aposta (no zero apenas apostas no 0 vencem).
+            </DescricaoCartao>
+          </div>
+        </CabecalhoCartao>
+
+        {carregandoRegras ? (
+          <EsqueletoTabela linhas={9} colunas={2} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#26201b] text-[#9e9386]">
+                  <th className="py-2 pr-3 font-medium">Tipo</th>
+                  <th className="py-2 text-right font-medium">Pagamento</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#221c17]">
+                {regras?.tiposAposta.map((t) => (
+                  <tr
+                    key={t.tipo}
+                    className={cn(
+                      'transition-colors',
+                      tipoAposta === t.tipo && 'bg-amber-400/10',
+                    )}
+                  >
+                    <td className="py-2 pr-3 font-medium text-[#f6f1e9]">
+                      {ROTULOS_APOSTA_ROLETA[t.tipo] ?? t.tipo}
+                    </td>
+                    <td className="tabular-nums py-2 text-right font-mono text-amber-300">
+                      {formatarMultiplicador(t.multiplicadorRetornoTotal)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      <Cartao variante="padrao">
+        <CabecalhoCartao>
+          <div>
+            <TituloCartao>Suas Últimas Rodadas</TituloCartao>
+            <DescricaoCartao>
+              Histórico recente de apostas e números sorteados.
+            </DescricaoCartao>
+          </div>
+          {historico.length > 0 && (
+            <Badge variante="neutro" className="font-mono">
+              {historico.length} rodada(s)
+            </Badge>
+          )}
+        </CabecalhoCartao>
+
+        {carregandoHistorico ? (
+          <EsqueletoTabela linhas={4} colunas={4} />
+        ) : !usuario ? (
+          <EstadoVazio
+            icone={<History className="h-5 w-5" aria-hidden="true" />}
+            titulo="Entre para acompanhar suas rodadas"
+            descricao="Visualize suas apostas na mesa e o número sorteado em cada giro."
+            acao={
+              <Link
+                href="/entrar"
+                className={classesBotao({ variante: 'primario', tamanho: 'sm' })}
+              >
+                Entrar na conta
+              </Link>
+            }
+          />
+        ) : historico.length === 0 ? (
+          <EstadoVazio
+            icone={<Disc3 className="h-5 w-5" aria-hidden="true" />}
+            titulo="Nenhuma rodada registrada"
+            descricao="Selecione uma modalidade para girar o cilindro."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#26201b] text-[#9e9386]">
+                  <th className="py-2 pr-3 font-medium">Data</th>
+                  <th className="py-2 pr-3 font-medium">Aposta</th>
+                  <th className="py-2 pr-3 font-medium">Sorteado</th>
+                  <th className="py-2 text-right font-medium">Retorno</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#221c17]">
+                {historico.map((r) => (
+                  <tr key={r.id}>
+                    <td className="whitespace-nowrap py-2 pr-3 text-[#9e9386]">
+                      {formatarDataHora(r.criadoEm)}
+                    </td>
+                    <td className="py-2 pr-3 text-[#f6f1e9]">
+                      {ROTULOS_APOSTA_ROLETA[r.entradaAposta.tipoAposta]} (
+                      <span className="tabular-nums font-mono text-[#c9beb0]">
+                        {formatarBrl(r.valorApostado)}
+                      </span>
+                      )
+                    </td>
+                    <td className="py-2 pr-3">
+                      <span
+                        className={cn(
+                          'tabular-nums inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-bold',
+                          classePillCor(r.resultadoSorteio.corSorteada),
+                        )}
+                      >
+                        {r.resultadoSorteio.numeroSorteado}{' '}
+                        {ROTULOS_COR_ROLETA[r.resultadoSorteio.corSorteada]}
+                      </span>
+                    </td>
+                    <td
+                      className={cn(
+                        'tabular-nums whitespace-nowrap py-2 text-right font-mono font-semibold',
+                        r.valorPremio > 0 ? 'text-emerald-400' : 'text-[#8f8477]',
+                      )}
+                    >
+                      {formatarBrl(r.valorPremio)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+    </div>
+  );
+
   return (
-    <div className="space-y-3 sm:space-y-8">
+    <ModalPalcoJogo
+      titulo={regras?.nomeExibicao || 'Roleta Europeia'}
+      subtitulo="Cilindro tradicional de 37 casas (0 a 36)"
+      imagem="/imagens/jogo-roleta-europeia.jpg"
+      conteudoAuxiliar={conteudoAuxiliar}
+    >
       <CelebracaoPremio
         ativo={mostrarCelebracao}
         epico={(ultimaRodada?.multiplicadorAplicado ?? 0) >= 10}
       />
 
-      <div className="space-y-2 sm:space-y-3">
-        <div className="flex items-center justify-between gap-2 sm:hidden">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              href="/"
-              aria-label="Voltar ao Salão"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c2520] bg-[#14110e] text-[#c9beb0] transition hover:border-amber-400/50 hover:text-amber-300"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <h1 className="truncate font-[family-name:var(--font-display)] text-base font-extrabold text-[#f6f1e9]">
-              {regras?.nomeExibicao || 'Roleta Europeia'}
-            </h1>
-          </div>
-        </div>
-
-        <Link
-          href="/"
-          className="hidden items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:inline-flex"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Voltar ao Salão
-        </Link>
-
-        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <Image
-              src="/imagens/jogo-roleta-europeia.jpg"
-              alt="Roleta Europeia"
-              width={60}
-              height={60}
-              className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-emerald-400/50"
-            />
-            <div className="min-w-0">
-              <h1 className="truncate font-[family-name:var(--font-display)] text-xl font-extrabold text-[#f6f1e9] sm:text-2xl">
-                {regras?.nomeExibicao || 'Roleta Europeia'}
-              </h1>
-              {carregandoRegras ? (
-                <Esqueleto className="mt-1.5 h-4 w-56" />
-              ) : (
-                <p className="text-xs text-[#9e9386]">
-                  Cilindro tradicional de 37 casas (0 a 36)
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:gap-6 lg:grid-cols-12">
+      <div className="grid items-center gap-2.5 sm:gap-5 lg:grid-cols-12">
         {/* Mesa em Feltro Verde */}
         <Cartao
           variante="feltro"
           preenchimento="nenhum"
-          className="order-2 rounded-3xl p-3.5 sm:p-6 lg:order-1 lg:col-span-7"
+          className="order-2 rounded-3xl p-3 sm:p-5 lg:order-1 lg:col-span-7"
         >
-          <form onSubmit={lidarComAposta} className="flex flex-col gap-3 sm:gap-5">
+          <form onSubmit={lidarComAposta} className="flex flex-col gap-2.5 sm:gap-4">
             <div className="order-1 space-y-2 lg:order-last">
               {erro && <Alerta variante="erro">{erro}</Alerta>}
 
@@ -356,7 +463,7 @@ export default function PaginaRoletaEuropeia() {
             </div>
 
             <div className="order-2 lg:order-1">
-              <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-amber-200/90">
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-amber-200/90 sm:mb-2 sm:text-xs">
                 Modalidade de Aposta
               </span>
               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 sm:gap-2">
@@ -373,11 +480,11 @@ export default function PaginaRoletaEuropeia() {
                       disabled={girando}
                       aria-pressed={selecionado}
                       onClick={() => {
-                        tocarCliqueBotao();
+                        tocarSelecao();
                         setTipoAposta(codigo);
                       }}
                       className={cn(
-                        'inline-flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-bold transition',
+                        'inline-flex items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-bold transition sm:px-2 sm:py-2.5 sm:text-xs',
                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300',
                         selecionado
                           ? 'border-amber-300 bg-amber-400 text-stone-950 shadow-md shadow-amber-500/20'
@@ -387,10 +494,10 @@ export default function PaginaRoletaEuropeia() {
                       {pontoCor && (
                         <span
                           aria-hidden="true"
-                          className={cn('h-2.5 w-2.5 shrink-0 rounded-full', pontoCor)}
+                          className={cn('h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5', pontoCor)}
                         />
                       )}
-                      <span>
+                      <span className="truncate">
                         {rotulo} ({formatarMultiplicador(multDinamico)})
                       </span>
                     </button>
@@ -401,10 +508,7 @@ export default function PaginaRoletaEuropeia() {
 
             {tipoAposta === 'DUZIA' && (
               <div className="order-3 lg:order-2">
-                <span className="mb-2 block text-xs font-semibold text-amber-100">
-                  Selecione a Dúzia
-                </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {([1, 2, 3] as const).map((d) => (
                     <button
                       key={d}
@@ -412,11 +516,11 @@ export default function PaginaRoletaEuropeia() {
                       disabled={girando}
                       aria-pressed={duzia === d}
                       onClick={() => {
-                        tocarCliqueBotao();
+                        tocarSelecao();
                         setDuzia(d);
                       }}
                       className={cn(
-                        'rounded-xl border py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300',
+                        'rounded-xl border py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:py-2',
                         duzia === d
                           ? 'border-amber-300 bg-amber-400 text-stone-950'
                           : 'border-emerald-700/60 bg-black/35 text-emerald-50 hover:border-amber-300/50',
@@ -431,10 +535,7 @@ export default function PaginaRoletaEuropeia() {
 
             {tipoAposta === 'COLUNA' && (
               <div className="order-3 lg:order-2">
-                <span className="mb-2 block text-xs font-semibold text-amber-100">
-                  Selecione a Coluna
-                </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {([1, 2, 3] as const).map((c) => (
                     <button
                       key={c}
@@ -442,11 +543,11 @@ export default function PaginaRoletaEuropeia() {
                       disabled={girando}
                       aria-pressed={coluna === c}
                       onClick={() => {
-                        tocarCliqueBotao();
+                        tocarSelecao();
                         setColuna(c);
                       }}
                       className={cn(
-                        'rounded-xl border py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300',
+                        'rounded-xl border py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:py-2',
                         coluna === c
                           ? 'border-amber-300 bg-amber-400 text-stone-950'
                           : 'border-emerald-700/60 bg-black/35 text-emerald-50 hover:border-amber-300/50',
@@ -461,13 +562,11 @@ export default function PaginaRoletaEuropeia() {
 
             {tipoAposta === 'PLENO' && (
               <div className="order-3 lg:order-2">
-                <span className="mb-2 block text-xs font-semibold text-amber-100">
-                  Escolha o Número Exato (0 a 36):{' '}
-                  <strong className="font-mono text-amber-300">
-                    {numeroPleno}
-                  </strong>
+                <span className="mb-1 block text-[11px] font-semibold text-amber-100">
+                  Número Exato (0 a 36):{' '}
+                  <strong className="font-mono text-amber-300">{numeroPleno}</strong>
                 </span>
-                <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-10">
+                <div className="grid grid-cols-10 gap-1">
                   {Array.from({ length: 37 }, (_, n) => {
                     const cor = corDoNumero(n);
                     const selecionado = numeroPleno === n;
@@ -479,11 +578,11 @@ export default function PaginaRoletaEuropeia() {
                         disabled={girando}
                         aria-pressed={selecionado}
                         onClick={() => {
-                          tocarCliqueBotao();
+                          tocarSelecao();
                           setNumeroPleno(n);
                         }}
                         className={cn(
-                          'tabular-nums rounded-lg py-1.5 font-mono text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300',
+                          'tabular-nums rounded-md py-1 font-mono text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300',
                           classePillCor(cor),
                           selecionado
                             ? 'scale-105 ring-2 ring-amber-300'
@@ -501,7 +600,7 @@ export default function PaginaRoletaEuropeia() {
             <div className="order-4 lg:order-3">
               <ControlesAposta
                 idInput="valorRoleta"
-                rotulo="Fichas e Valor da Aposta"
+                rotulo="Fichas e Valor"
                 valor={valorApostado}
                 aoMudarValor={setValorApostado}
                 minimo={regras?.limitesAposta.minima ?? 1}
@@ -518,14 +617,14 @@ export default function PaginaRoletaEuropeia() {
         <Cartao
           variante="padrao"
           preenchimento="nenhum"
-          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-6 lg:order-2 lg:col-span-5"
+          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-2.5 sm:p-5 lg:order-2 lg:col-span-5"
         >
           <div>
-            <h2 className="text-center text-xs font-bold uppercase tracking-[0.2em] text-amber-300/85">
+            <h2 className="text-center text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300/85 sm:text-xs">
               Cilindro Europeu
             </h2>
 
-            <div className="mx-auto mt-2 max-w-[235px] sm:mt-4 sm:max-w-none">
+            <div className="mx-auto mt-1.5 max-w-[188px] sm:mt-3 sm:max-w-[270px]">
               <RodaRoletaEuropeia
                 rotacaoGraus={rotacaoRoda}
                 girando={girando}
@@ -535,17 +634,17 @@ export default function PaginaRoletaEuropeia() {
               />
             </div>
 
-            <div aria-live="polite" className="mt-2.5 sm:mt-5">
+            <div aria-live="polite" className="mt-2 sm:mt-4">
               <AnimatePresence mode="wait">
                 {ultimaRodada && !girando ? (
                   <motion.div
                     key={ultimaRodada.id}
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.22 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.2 }}
                     className={cn(
-                      'rounded-xl border p-4 text-center',
+                      'rounded-xl border px-3 py-2 text-center sm:p-3.5',
                       ultimaRodada.resultadoSorteio.ganhou
                         ? 'anim-pulso-premio border-emerald-400/45 bg-emerald-500/12 text-emerald-200'
                         : 'border-[#2a231e] bg-[#0d0b09]/90 text-[#c9beb0]',
@@ -554,7 +653,7 @@ export default function PaginaRoletaEuropeia() {
                     <div className="inline-flex items-center gap-2">
                       <span
                         className={cn(
-                          'tabular-nums inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg px-2 font-mono text-xs font-bold',
+                          'tabular-nums inline-flex h-6 min-w-[26px] items-center justify-center rounded-lg px-2 font-mono text-xs font-bold',
                           classePillCor(
                             ultimaRodada.resultadoSorteio.corSorteada,
                           ),
@@ -562,181 +661,32 @@ export default function PaginaRoletaEuropeia() {
                       >
                         {ultimaRodada.resultadoSorteio.numeroSorteado}
                       </span>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-[#d4cabd]">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#d4cabd]">
                         {ROTULOS_COR_ROLETA[ultimaRodada.resultadoSorteio.corSorteada]}
                       </span>
+                      <span className="font-[family-name:var(--font-display)] text-sm font-extrabold">
+                        {ultimaRodada.resultadoSorteio.ganhou ? (
+                          <>
+                            • Ganhou <ValorAnimado valor={ultimaRodada.valorPremio} />!
+                          </>
+                        ) : (
+                          '• Sem prêmio'
+                        )}
+                      </span>
                     </div>
-
-                    <p className="mt-2 font-[family-name:var(--font-display)] text-lg font-extrabold">
-                      {ultimaRodada.resultadoSorteio.ganhou ? (
-                        <>
-                          Você ganhou{' '}
-                          <ValorAnimado valor={ultimaRodada.valorPremio} />!
-                        </>
-                      ) : (
-                        'Não foi desta vez'
-                      )}
-                    </p>
-                    <p className="tabular-nums mt-1 font-mono text-xs text-[#b5aa9c]">
-                      Lucro líquido:{' '}
-                      {ultimaRodada.lucroLiquido > 0 ? '+' : ''}
-                      {formatarBrl(ultimaRodada.lucroLiquido)}
-                    </p>
                   </motion.div>
                 ) : (
-                  <p className="text-center text-xs text-[#9e9386]">
+                  <p className="text-center text-[11px] text-[#9e9386]">
                     {girando
                       ? 'Acompanhe a rotação até o pouso da esfera...'
-                      : 'Escolha sua aposta na mesa e clique em Girar Roleta.'}
+                      : 'Escolha sua aposta na mesa e gire o cilindro.'}
                   </p>
                 )}
               </AnimatePresence>
             </div>
           </div>
-
-          <Alerta variante="info" className="mt-5">
-            Sorteio auditado entre 37 casas (0 a 36). No zero (0), apenas
-            apostas no número 0 vencem.
-          </Alerta>
         </Cartao>
       </div>
-
-      {/* Histórico e Tabela Matemática */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Cartao variante="padrao">
-          <CabecalhoCartao>
-            <div>
-              <TituloCartao>Suas Últimas Rodadas</TituloCartao>
-              <DescricaoCartao>
-                Histórico recente de apostas e números sorteados.
-              </DescricaoCartao>
-            </div>
-            {historico.length > 0 && (
-              <Badge variante="neutro" className="font-mono">
-                {historico.length} rodada(s)
-              </Badge>
-            )}
-          </CabecalhoCartao>
-
-          {carregandoHistorico ? (
-            <EsqueletoTabela linhas={4} colunas={4} />
-          ) : !usuario ? (
-            <EstadoVazio
-              icone={<History className="h-5 w-5" aria-hidden="true" />}
-              titulo="Entre para acompanhar suas rodadas"
-              descricao="Visualize suas apostas na mesa e o número sorteado em cada giro."
-              acao={
-                <Link
-                  href="/entrar"
-                  className={classesBotao({ variante: 'primario', tamanho: 'sm' })}
-                >
-                  Entrar na conta
-                </Link>
-              }
-            />
-          ) : historico.length === 0 ? (
-            <EstadoVazio
-              icone={<Disc3 className="h-5 w-5" aria-hidden="true" />}
-              titulo="Nenhuma rodada registrada"
-              descricao="Selecione uma modalidade acima para girar o cilindro."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#26201b] text-[#9e9386]">
-                    <th className="py-2 pr-3 font-medium">Data</th>
-                    <th className="py-2 pr-3 font-medium">Aposta</th>
-                    <th className="py-2 pr-3 font-medium">Sorteado</th>
-                    <th className="py-2 text-right font-medium">Retorno</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#221c17]">
-                  {historico.map((r) => (
-                    <tr key={r.id}>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-[#9e9386]">
-                        {formatarDataHora(r.criadoEm)}
-                      </td>
-                      <td className="py-2.5 pr-3 text-[#f6f1e9]">
-                        {ROTULOS_APOSTA_ROLETA[r.entradaAposta.tipoAposta]} (
-                        <span className="tabular-nums font-mono text-[#c9beb0]">
-                          {formatarBrl(r.valorApostado)}
-                        </span>
-                        )
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <span
-                          className={cn(
-                            'tabular-nums inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-bold',
-                            classePillCor(r.resultadoSorteio.corSorteada),
-                          )}
-                        >
-                          {r.resultadoSorteio.numeroSorteado}{' '}
-                          {ROTULOS_COR_ROLETA[r.resultadoSorteio.corSorteada]}
-                        </span>
-                      </td>
-                      <td
-                        className={cn(
-                          'tabular-nums whitespace-nowrap py-2.5 text-right font-mono font-semibold',
-                          r.valorPremio > 0
-                            ? 'text-emerald-400'
-                            : 'text-[#8f8477]',
-                        )}
-                      >
-                        {formatarBrl(r.valorPremio)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Cartao>
-
-        <Cartao variante="padrao">
-          <CabecalhoCartao>
-            <div>
-              <TituloCartao>Tabela de Pagamentos</TituloCartao>
-              <DescricaoCartao>
-                Retorno bruto por modalidade de aposta.
-              </DescricaoCartao>
-            </div>
-          </CabecalhoCartao>
-
-          {carregandoRegras ? (
-            <EsqueletoTabela linhas={9} colunas={2} />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#26201b] text-[#9e9386]">
-                    <th className="py-2 pr-3 font-medium">Tipo</th>
-                    <th className="py-2 text-right font-medium">Pagamento</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#221c17]">
-                  {regras?.tiposAposta.map((t) => (
-                    <tr
-                      key={t.tipo}
-                      className={cn(
-                        'transition-colors',
-                        tipoAposta === t.tipo && 'bg-amber-400/10',
-                      )}
-                    >
-                      <td className="py-2.5 pr-3 font-medium text-[#f6f1e9]">
-                        {ROTULOS_APOSTA_ROLETA[t.tipo] ?? t.tipo}
-                      </td>
-                      <td className="tabular-nums py-2.5 text-right font-mono text-amber-300">
-                        {formatarMultiplicador(t.multiplicadorRetornoTotal)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Cartao>
-      </div>
-    </div>
+    </ModalPalcoJogo>
   );
 }

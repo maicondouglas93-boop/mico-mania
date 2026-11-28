@@ -1,12 +1,12 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Dices, History } from 'lucide-react';
+import { Dices, History } from 'lucide-react';
 import { CelebracaoPremio, ValorAnimado } from '@/componentes/CelebracaoPremio';
 import { ControlesAposta } from '@/componentes/ControlesAposta';
+import { ModalPalcoJogo } from '@/componentes/ModalPalcoJogo';
 import {
   Alerta,
   Badge,
@@ -37,17 +37,22 @@ import {
   formatarMultiplicador,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
+import { useAudioJogo } from '@/audio/useAudioJogo';
 import {
   tocarCliqueBotao,
   tocarDerrotaSuave,
-  tocarParadaRolo,
-  tocarTickRolo,
+  tocarFicha,
+  tocarMoedas,
+  tocarPousoDado,
+  tocarRolarDado,
+  tocarSelecao,
   tocarVitoria,
 } from '@/utilitarios/somJogo';
 
 const ATALHOS_VALOR = [1, 5, 10, 25, 50, 100];
 
 export default function PaginaDadoJusto() {
+  useAudioJogo('dado-justo');
   const { usuario, token, atualizarSaldoLocal } = useAutenticacao();
   const { notificar } = useNotificacoes();
 
@@ -144,7 +149,8 @@ export default function PaginaDadoJusto() {
     if (apostando) return;
 
     limparTemporizadores();
-    tocarCliqueBotao();
+    tocarFicha();
+    tocarRolarDado();
     setErro(null);
     setMostrarCelebracao(false);
     setUltimaRodada(null);
@@ -153,7 +159,6 @@ export default function PaginaDadoJusto() {
     let passo = 0;
     intervaloRef.current = setInterval(() => {
       passo += 1;
-      if (passo % 2 === 0) tocarTickRolo();
       const pseudoValor = ((passo * 1739 + 412) % 9999) / 100;
       setNumeroDisplay(pseudoValor);
     }, 55);
@@ -173,11 +178,12 @@ export default function PaginaDadoJusto() {
         atualizarSaldoLocal(resposta.saldo);
         setHistorico((atual) => [resposta.rodada, ...atual].slice(0, 10));
         setApostando(false);
-        tocarParadaRolo(1);
+        tocarPousoDado();
 
         if (resposta.rodada.resultadoSorteio.ganhou) {
           const epico = resposta.rodada.multiplicadorAplicado >= 5;
           setMostrarCelebracao(true);
+          tocarMoedas();
           tocarVitoria(epico);
           if (epico) {
             notificar({
@@ -211,70 +217,109 @@ export default function PaginaDadoJusto() {
 
   const retornoEstimado = (Number(valorApostado) || 0) * multiplicadorEstimado;
 
+  const conteudoAuxiliar = (
+    <Cartao variante="padrao">
+      <CabecalhoCartao>
+        <div>
+          <TituloCartao>Suas Últimas Rodadas no Dado Justo</TituloCartao>
+          <DescricaoCartao>
+            Registro auditado das suas 10 jogadas mais recentes neste modo.
+          </DescricaoCartao>
+        </div>
+        {historico.length > 0 && (
+          <Badge variante="neutro" className="font-mono">
+            {historico.length} rodada(s)
+          </Badge>
+        )}
+      </CabecalhoCartao>
+
+      {carregandoHistorico ? (
+        <EsqueletoTabela linhas={4} colunas={5} />
+      ) : !usuario ? (
+        <EstadoVazio
+          icone={<History className="h-5 w-5" aria-hidden="true" />}
+          titulo="Entre para acompanhar suas jogadas"
+          descricao="Confira o alvo escolhido, o número sorteado e seus lucros no Dado Justo."
+          acao={
+            <Link
+              href="/entrar"
+              className={classesBotao({ variante: 'primario', tamanho: 'sm' })}
+            >
+              Entrar na conta
+            </Link>
+          }
+        />
+      ) : historico.length === 0 ? (
+        <EstadoVazio
+          icone={<Dices className="h-5 w-5" aria-hidden="true" />}
+          titulo="Nenhuma rodada registrada"
+          descricao="Faça seu primeiro lançamento ajustando a barra do alvo."
+        />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#26201b] text-[#9e9386]">
+                <th className="py-2 pr-3 font-medium">Data</th>
+                <th className="py-2 pr-3 font-medium">Condição</th>
+                <th className="py-2 pr-3 font-medium">Aposta</th>
+                <th className="py-2 pr-3 font-medium">Sorteado</th>
+                <th className="py-2 text-right font-medium">Retorno</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#221c17]">
+              {historico.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap py-2 pr-3 text-[#9e9386]">
+                    {formatarDataHora(r.criadoEm)}
+                  </td>
+                  <td className="py-2 pr-3 text-[#f6f1e9]">
+                    {r.entradaAposta.direcao === 'ABAIXO'
+                      ? `Abaixo de ${r.entradaAposta.alvo}`
+                      : `Acima de ${r.entradaAposta.alvo}`}
+                  </td>
+                  <td className="tabular-nums whitespace-nowrap py-2 pr-3 font-mono text-[#d4cabd]">
+                    {formatarBrl(r.valorApostado)}
+                  </td>
+                  <td className="tabular-nums py-2 pr-3 font-mono text-[#f6f1e9]">
+                    {r.resultadoSorteio.numeroSorteado.toFixed(2)}
+                  </td>
+                  <td
+                    className={cn(
+                      'tabular-nums whitespace-nowrap py-2 text-right font-mono font-semibold',
+                      r.valorPremio > 0 ? 'text-emerald-400' : 'text-[#8f8477]',
+                    )}
+                  >
+                    {formatarBrl(r.valorPremio)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Cartao>
+  );
+
   return (
-    <div className="space-y-3 sm:space-y-8">
+    <ModalPalcoJogo
+      titulo={regras?.nomeExibicao || 'Dado Justo'}
+      subtitulo="Faixa de 0.00 a 99.99 • Escolha abaixo ou acima do alvo"
+      imagem="/imagens/jogo-dado-justo.jpg"
+      conteudoAuxiliar={conteudoAuxiliar}
+    >
       <CelebracaoPremio
         ativo={mostrarCelebracao}
         epico={(ultimaRodada?.multiplicadorAplicado ?? 0) >= 5}
       />
 
-      <div className="space-y-2 sm:space-y-3">
-        <div className="flex items-center justify-between gap-2 sm:hidden">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              href="/"
-              aria-label="Voltar ao Salão"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2c2520] bg-[#14110e] text-[#c9beb0] transition hover:border-amber-400/50 hover:text-amber-300"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <h1 className="truncate font-[family-name:var(--font-display)] text-base font-extrabold text-[#f6f1e9]">
-              {regras?.nomeExibicao || 'Dado Justo'}
-            </h1>
-          </div>
-        </div>
-
-        <Link
-          href="/"
-          className="hidden items-center gap-1.5 text-xs font-medium text-[#b5aa9c] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:inline-flex"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Voltar ao Salão
-        </Link>
-
-        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <Image
-              src="/imagens/jogo-dado-justo.jpg"
-              alt="Dado Justo"
-              width={60}
-              height={60}
-              className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-amber-400/50"
-            />
-            <div className="min-w-0">
-              <h1 className="truncate font-[family-name:var(--font-display)] text-xl font-extrabold text-[#f6f1e9] sm:text-2xl">
-                {regras?.nomeExibicao || 'Dado Justo'}
-              </h1>
-              {carregandoRegras ? (
-                <Esqueleto className="mt-1.5 h-4 w-56" />
-              ) : (
-                <p className="text-xs text-[#9e9386]">
-                  Faixa de 0.00 a 99.99 • Escolha abaixo ou acima do alvo
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:gap-6 lg:grid-cols-12">
+      <div className="grid items-center gap-2.5 sm:gap-5 lg:grid-cols-12">
         <Cartao
           variante="padrao"
           preenchimento="nenhum"
-          className="order-2 rounded-3xl border-amber-500/25 p-3.5 sm:p-6 lg:order-1 lg:col-span-7"
+          className="order-2 rounded-3xl border-amber-500/25 p-3 sm:p-5 lg:order-1 lg:col-span-7"
         >
-          <form onSubmit={lidarComAposta} className="flex flex-col gap-3 sm:gap-5">
-            {/* Botão principal no topo dos controles no mobile */}
+          <form onSubmit={lidarComAposta} className="flex flex-col gap-2.5 sm:gap-4">
             <div className="order-1 space-y-2 lg:order-5">
               {erro && <Alerta variante="erro">{erro}</Alerta>}
 
@@ -304,18 +349,17 @@ export default function PaginaDadoJusto() {
               )}
             </div>
 
-            {/* Direção */}
-            <div className="order-2 grid grid-cols-2 gap-2.5 lg:order-1 sm:gap-3">
+            <div className="order-2 grid grid-cols-2 gap-2 lg:order-1 sm:gap-3">
               <button
                 type="button"
                 disabled={apostando}
                 aria-pressed={direcao === 'ABAIXO'}
                 onClick={() => {
-                  tocarCliqueBotao();
+                  tocarSelecao();
                   setDirecao('ABAIXO');
                 }}
                 className={cn(
-                  'rounded-xl border py-2.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:py-3 sm:text-sm',
+                  'rounded-xl border py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:py-2.5 sm:text-sm',
                   direcao === 'ABAIXO'
                     ? 'border-amber-300 bg-amber-400 text-stone-950'
                     : 'border-[#2c2520] bg-[#0d0b09] text-[#c9beb0] hover:border-[#423830] hover:text-white',
@@ -328,11 +372,11 @@ export default function PaginaDadoJusto() {
                 disabled={apostando}
                 aria-pressed={direcao === 'ACIMA'}
                 onClick={() => {
-                  tocarCliqueBotao();
+                  tocarSelecao();
                   setDirecao('ACIMA');
                 }}
                 className={cn(
-                  'rounded-xl border py-2.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:py-3 sm:text-sm',
+                  'rounded-xl border py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75 sm:py-2.5 sm:text-sm',
                   direcao === 'ACIMA'
                     ? 'border-amber-300 bg-amber-400 text-stone-950'
                     : 'border-[#2c2520] bg-[#0d0b09] text-[#c9beb0] hover:border-[#423830] hover:text-white',
@@ -342,8 +386,7 @@ export default function PaginaDadoJusto() {
               </button>
             </div>
 
-            {/* 3 KPIs do Trilho */}
-            <div className="order-3 grid grid-cols-3 gap-2 rounded-2xl border border-[#26201b] bg-[#0d0b09] p-2.5 text-center lg:order-2 sm:gap-2.5 sm:p-3">
+            <div className="order-3 grid grid-cols-3 gap-2 rounded-2xl border border-[#26201b] bg-[#0d0b09] p-2 text-center lg:order-2 sm:p-3">
               <div>
                 <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9e9386]">
                   Alvo
@@ -370,9 +413,8 @@ export default function PaginaDadoJusto() {
               </div>
             </div>
 
-            {/* Trilho de Precisão com Marcador do Resultado */}
-            <div className="order-4 space-y-2 lg:order-3 sm:space-y-3">
-              <div className="relative pt-5 pb-1">
+            <div className="order-4 space-y-1.5 lg:order-3 sm:space-y-2.5">
+              <div className="relative pt-5 pb-0.5">
                 {numeroDisplay !== null && (
                   <div
                     style={{
@@ -395,7 +437,7 @@ export default function PaginaDadoJusto() {
                   </div>
                 )}
 
-                <div className="relative h-4 w-full overflow-hidden rounded-full border border-[#322a24] bg-rose-950/60">
+                <div className="relative h-3.5 w-full overflow-hidden rounded-full border border-[#322a24] bg-rose-950/60 sm:h-4">
                   <div
                     className="absolute top-0 h-full bg-gradient-to-r from-emerald-600 to-emerald-400 transition-all"
                     style={
@@ -426,7 +468,7 @@ export default function PaginaDadoJusto() {
                 className="w-full accent-amber-400"
               />
 
-              <div className="flex justify-between font-mono text-[11px] text-[#7c7267]">
+              <div className="flex justify-between font-mono text-[10px] text-[#7c7267] sm:text-[11px]">
                 <span>2</span>
                 <span>25</span>
                 <span>50</span>
@@ -455,19 +497,19 @@ export default function PaginaDadoJusto() {
         <Cartao
           variante="padrao"
           preenchimento="nenhum"
-          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-6 lg:order-2 lg:col-span-5"
+          className="order-1 flex flex-col justify-between rounded-3xl border-amber-500/25 p-3 sm:p-5 lg:order-2 lg:col-span-5"
         >
-          <div>
-            <h2 className="text-center text-xs font-bold uppercase tracking-[0.2em] text-amber-300/85">
+          <div className="text-center">
+            <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300/85 sm:text-xs">
               Número Sorteado
             </h2>
 
-            <div aria-live="polite" className="mt-3 sm:mt-6">
+            <div aria-live="polite" className="mt-2 sm:mt-4">
               {numeroDisplay !== null ? (
-                <div className="space-y-5 text-center">
+                <div className="space-y-2.5 sm:space-y-4">
                   <div
                     className={cn(
-                      'mx-auto inline-flex min-w-[180px] flex-col items-center justify-center rounded-2xl border-2 px-7 py-6 transition',
+                      'mx-auto inline-flex min-w-[160px] flex-col items-center justify-center rounded-2xl border-2 px-5 py-3 transition sm:min-w-[180px] sm:px-7 sm:py-5',
                       apostando
                         ? 'border-amber-400 bg-amber-500/10'
                         : ultimaRodada?.resultadoSorteio.ganhou
@@ -475,11 +517,11 @@ export default function PaginaDadoJusto() {
                           : 'border-rose-500/50 bg-rose-500/10',
                     )}
                   >
-                    <span className="tabular-nums font-mono text-5xl font-extrabold text-[#f6f1e9]">
+                    <span className="tabular-nums font-mono text-3xl font-extrabold text-[#f6f1e9] sm:text-5xl">
                       {numeroDisplay.toFixed(2)}
                     </span>
                     {ultimaRodada && !apostando && (
-                      <span className="mt-1.5 text-xs text-[#c9beb0]">
+                      <span className="mt-0.5 text-[11px] text-[#c9beb0] sm:mt-1.5 sm:text-xs">
                         Alvo:{' '}
                         {ultimaRodada.resultadoSorteio.direcao === 'ABAIXO'
                           ? 'Abaixo de'
@@ -493,18 +535,18 @@ export default function PaginaDadoJusto() {
                     {ultimaRodada && !apostando && (
                       <motion.div
                         key={ultimaRodada.id}
-                        initial={{ opacity: 0, y: 8 }}
+                        initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.22 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2 }}
                         className={cn(
-                          'rounded-xl border p-4',
+                          'rounded-xl border px-3 py-2 sm:p-3.5',
                           ultimaRodada.resultadoSorteio.ganhou
                             ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-200'
                             : 'border-[#2a231e] bg-[#0d0b09]/90 text-[#c9beb0]',
                         )}
                       >
-                        <p className="font-[family-name:var(--font-display)] text-lg font-extrabold">
+                        <p className="font-[family-name:var(--font-display)] text-sm font-extrabold sm:text-base">
                           {ultimaRodada.resultadoSorteio.ganhou ? (
                             <>
                               Vitória!{' '}
@@ -514,7 +556,7 @@ export default function PaginaDadoJusto() {
                             'Aposta não premiada'
                           )}
                         </p>
-                        <p className="tabular-nums mt-1 font-mono text-xs text-[#b5aa9c]">
+                        <p className="tabular-nums mt-0.5 font-mono text-[11px] text-[#b5aa9c]">
                           Lucro líquido:{' '}
                           {ultimaRodada.lucroLiquido > 0 ? '+' : ''}
                           {formatarBrl(ultimaRodada.lucroLiquido)}
@@ -524,105 +566,19 @@ export default function PaginaDadoJusto() {
                   </AnimatePresence>
                 </div>
               ) : (
-                <EstadoVazio
-                  icone={<Dices className="h-5 w-5" aria-hidden="true" />}
-                  titulo="Pronto para lançar"
-                  descricao="Ajuste o alvo entre 2 e 98 e clique em Lançar Dado para sortear de 0.00 a 99.99."
-                />
+                <div className="mx-auto inline-flex min-w-[160px] flex-col items-center justify-center rounded-2xl border border-[#2c2520] bg-[#0d0b09] px-5 py-3 sm:min-w-[180px] sm:py-6">
+                  <span className="tabular-nums font-mono text-3xl font-extrabold text-[#5d544b] sm:text-5xl">
+                    00.00
+                  </span>
+                  <span className="mt-1 text-[11px] text-[#9e9386]">
+                    Ajuste o alvo e lance o dado
+                  </span>
+                </div>
               )}
             </div>
           </div>
-
-          <Alerta variante="info" className="mt-6">
-            Sorteio auditado de 0.00 a 99.99 com pagamento instantâneo em BRL.
-          </Alerta>
         </Cartao>
       </div>
-
-      {/* Histórico */}
-      <Cartao variante="padrao">
-        <CabecalhoCartao>
-          <div>
-            <TituloCartao>Suas Últimas Rodadas no Dado Justo</TituloCartao>
-            <DescricaoCartao>
-              Registro auditado das suas 10 jogadas mais recentes neste modo.
-            </DescricaoCartao>
-          </div>
-          {historico.length > 0 && (
-            <Badge variante="neutro" className="font-mono">
-              {historico.length} rodada(s)
-            </Badge>
-          )}
-        </CabecalhoCartao>
-
-        {carregandoHistorico ? (
-          <EsqueletoTabela linhas={4} colunas={5} />
-        ) : !usuario ? (
-          <EstadoVazio
-            icone={<History className="h-5 w-5" aria-hidden="true" />}
-            titulo="Entre para acompanhar suas jogadas"
-            descricao="Confira o alvo escolhido, o número sorteado e seus lucros no Dado Justo."
-            acao={
-              <Link
-                href="/entrar"
-                className={classesBotao({ variante: 'primario', tamanho: 'sm' })}
-              >
-                Entrar na conta
-              </Link>
-            }
-          />
-        ) : historico.length === 0 ? (
-          <EstadoVazio
-            icone={<Dices className="h-5 w-5" aria-hidden="true" />}
-            titulo="Nenhuma rodada registrada"
-            descricao="Faça seu primeiro lançamento ajustando a barra acima."
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#26201b] text-[#9e9386]">
-                  <th className="py-2 pr-3 font-medium">Data</th>
-                  <th className="py-2 pr-3 font-medium">Condição</th>
-                  <th className="py-2 pr-3 font-medium">Aposta</th>
-                  <th className="py-2 pr-3 font-medium">Sorteado</th>
-                  <th className="py-2 text-right font-medium">Retorno</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#221c17]">
-                {historico.map((r) => (
-                  <tr key={r.id}>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-[#9e9386]">
-                      {formatarDataHora(r.criadoEm)}
-                    </td>
-                    <td className="py-2.5 pr-3 text-[#f6f1e9]">
-                      {r.entradaAposta.direcao === 'ABAIXO'
-                        ? `Abaixo de ${r.entradaAposta.alvo}`
-                        : `Acima de ${r.entradaAposta.alvo}`}
-                    </td>
-                    <td className="tabular-nums whitespace-nowrap py-2.5 pr-3 font-mono text-[#d4cabd]">
-                      {formatarBrl(r.valorApostado)}
-                    </td>
-                    <td className="tabular-nums py-2.5 pr-3 font-mono text-[#f6f1e9]">
-                      {r.resultadoSorteio.numeroSorteado.toFixed(2)}
-                    </td>
-                    <td
-                      className={cn(
-                        'tabular-nums whitespace-nowrap py-2.5 text-right font-mono font-semibold',
-                        r.valorPremio > 0
-                          ? 'text-emerald-400'
-                          : 'text-[#8f8477]',
-                      )}
-                    >
-                      {formatarBrl(r.valorPremio)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Cartao>
-    </div>
+    </ModalPalcoJogo>
   );
 }

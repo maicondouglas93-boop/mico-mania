@@ -66,11 +66,20 @@ export default function PaginaDepositosAdmin() {
   function lidarComExportarCsv() {
     exportarParaCsv(
       `depositos-pix-p${pagina}.csv`,
-      ['Criado em', 'ID Usuário', 'Código Cobrança', 'Status', 'Valor (BRL)', 'Confirmado em'],
+      [
+        'Criado em',
+        'Gateway',
+        'ID Usuário',
+        'Código Cobrança',
+        'Status',
+        'Valor (BRL)',
+        'Confirmado em',
+      ],
       depositos.map((d) => [
         formatarDataHora(d.criadoEm),
+        d.provedor === 'MERCADOPAGO' ? 'Mercado Pago' : 'Asaas',
         d.usuarioId,
-        d.asaasCobrancaId,
+        d.provedorPagamentoId ?? d.asaasCobrancaId,
         ROTULOS_STATUS_DEPOSITO[d.status],
         d.valor.toFixed(2),
         d.confirmadoEm ? formatarDataHora(d.confirmadoEm) : '',
@@ -159,6 +168,7 @@ export default function PaginaDepositosAdmin() {
           <thead>
             <tr className="border-b border-stone-800 text-stone-400">
               <th className="py-2.5 pr-3">Criado em</th>
+              <th className="py-2.5 pr-3">Gateway</th>
               <th className="py-2.5 pr-3">Usuário</th>
               <th className="py-2.5 pr-3">Código da Cobrança</th>
               <th className="py-2.5 pr-3">Status</th>
@@ -169,7 +179,7 @@ export default function PaginaDepositosAdmin() {
           <tbody className="divide-y divide-stone-800/70">
             {depositos.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-4 text-center text-stone-400">
+                <td colSpan={7} className="py-4 text-center text-stone-400">
                   Nenhum depósito encontrado.
                 </td>
               </tr>
@@ -179,11 +189,22 @@ export default function PaginaDepositosAdmin() {
                   <td className="whitespace-nowrap py-2.5 pr-3 text-stone-400">
                     {formatarDataHora(d.criadoEm)}
                   </td>
+                  <td className="whitespace-nowrap py-2.5 pr-3">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        d.provedor === 'MERCADOPAGO'
+                          ? 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30'
+                          : 'bg-stone-800 text-stone-300 ring-1 ring-stone-700'
+                      }`}
+                    >
+                      {d.provedor === 'MERCADOPAGO' ? 'Mercado Pago' : 'Asaas'}
+                    </span>
+                  </td>
                   <td className="py-2.5 pr-3 font-mono text-[11px] text-stone-300">
                     {d.usuarioId.slice(0, 8)}...
                   </td>
                   <td className="py-2.5 pr-3 font-mono text-[11px] text-amber-300">
-                    {d.asaasCobrancaId}
+                    {d.provedorPagamentoId ?? d.asaasCobrancaId}
                   </td>
                   <td className="py-2.5 pr-3">
                     <span

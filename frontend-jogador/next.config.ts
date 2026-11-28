@@ -21,6 +21,9 @@ const politicaCsp = [
   "object-src 'none'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https://ik.imagekit.io",
+  "media-src 'self' blob:",
+  "worker-src 'self'",
+  "manifest-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   `script-src 'self' 'unsafe-inline'${ehDesenvolvimento ? " 'unsafe-eval'" : ''}`,
   `connect-src 'self'${origemApi ? ` ${origemApi}` : ''}${ehDesenvolvimento ? ' ws: wss: http://localhost:* http://127.0.0.1:*' : ''}`,
@@ -40,6 +43,32 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        source: '/sw.js',
+        headers: [
+          {
+            key: 'Content-Type',
+            value: 'application/javascript; charset=utf-8',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
+          },
+          {
+            key: 'Service-Worker-Allowed',
+            value: '/',
+          },
+        ],
+      },
+      {
+        source: '/manifest.webmanifest',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=3600',
+          },
+        ],
+      },
       {
         source: '/(.*)',
         headers: [

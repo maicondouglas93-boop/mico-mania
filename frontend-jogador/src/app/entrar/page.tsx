@@ -89,30 +89,41 @@ export default function PaginaEntrar() {
             placeholder="voce@exemplo.com"
           />
 
-          <CampoEntrada
-            id="senha"
-            rotulo="Senha"
-            type={mostrarSenha ? 'text' : 'password'}
-            required
-            autoComplete="current-password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            placeholder="Sua senha"
-            sufixo={
-              <button
-                type="button"
-                onClick={() => setMostrarSenha((v) => !v)}
-                aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
-                className="rounded-md p-1 text-[#9e9386] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
+          <div className="space-y-1.5">
+            <CampoEntrada
+              id="senha"
+              rotulo="Senha"
+              type={mostrarSenha ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              placeholder="Sua senha"
+              sufixo={
+                <button
+                  type="button"
+                  onClick={() => setMostrarSenha((v) => !v)}
+                  aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                  className="rounded-md p-1 text-[#9e9386] transition hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/75"
+                >
+                  {mostrarSenha ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              }
+            />
+
+            <div className="flex justify-end">
+              <Link
+                href="/recuperar-senha"
+                className="text-xs font-semibold text-[#01DA7F] transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#01DA7F]/75"
               >
-                {mostrarSenha ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            }
-          />
+                Esqueceu sua senha?
+              </Link>
+            </div>
+          </div>
 
           <Botao
             type="submit"

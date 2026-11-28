@@ -3,11 +3,14 @@ import { JetBrains_Mono, Prompt } from 'next/font/google';
 import './globals.css';
 import { BarraInferior } from '@/componentes/BarraInferior';
 import { BarraNavegacao } from '@/componentes/BarraNavegacao';
+import { BannerInstalarPwa } from '@/componentes/BannerInstalarPwa';
 import {
   ProvedorMovimento,
   ProvedorNotificacoes,
 } from '@/componentes/ui/indice';
 import { ProvedorAutenticacao } from '@/contextos/AutenticacaoContexto';
+import { ProvedorPwa } from '@/contextos/PwaContexto';
+import { ProvedorAudio } from '@/audio/AudioContexto';
 
 const fontePrompt = Prompt({
   subsets: ['latin'],
@@ -28,15 +31,40 @@ const fonteMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  applicationName: 'Mico Mania',
   title: 'Mico Mania — Salão de Jogos em BRL',
   description:
     'Mico Mania: entretenimento digital em BRL com regras transparentes e pagamentos via Pix.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Mico Mania',
+    statusBarStyle: 'black-translucent',
+  },
+  formatDetection: {
+    telephone: false,
+  },
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icones/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icones/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [
+      {
+        url: '/icones/apple-touch-icon.png',
+        sizes: '180x180',
+        type: 'image/png',
+      },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  themeColor: '#090F1F',
 };
 
 export default function LayoutRaiz({
@@ -53,11 +81,16 @@ export default function LayoutRaiz({
         <ProvedorMovimento>
           <ProvedorNotificacoes>
             <ProvedorAutenticacao>
-              <BarraNavegacao />
-              <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 pb-24 sm:px-4 sm:py-6 sm:pb-24">
-                {children}
-              </main>
-              <BarraInferior />
+              <ProvedorAudio>
+                <ProvedorPwa>
+                  <BarraNavegacao />
+                  <BannerInstalarPwa />
+                  <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 pb-24 sm:px-4 sm:py-6 sm:pb-24">
+                    {children}
+                  </main>
+                  <BarraInferior />
+                </ProvedorPwa>
+              </ProvedorAudio>
             </ProvedorAutenticacao>
           </ProvedorNotificacoes>
         </ProvedorMovimento>

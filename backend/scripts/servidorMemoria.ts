@@ -10,9 +10,11 @@ import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { paraCentavos } from '../src/utilitarios/moeda';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
+import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
 import { obterRegrasTigreDaSorte } from '../src/utilitarios/tigreDaSorte';
+import { obterRegrasTorre } from '../src/utilitarios/torreMico';
 import { criarBancoMemoriaTeste } from '../testes/suporte/repositorioMemoria';
 
 const PORTA = Number(process.env.PORT ?? 3333);
@@ -211,6 +213,38 @@ async function iniciarServidorMemoria(): Promise<void> {
       apostaMinimaCentavos: Math.round(regrasPlinko.limitesAposta.minima * 100),
       apostaMaximaCentavos: Math.round(regrasPlinko.limitesAposta.maxima * 100),
       parametros: regrasPlinko as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('TORRE_MICO')) {
+    const regrasTorre = obterRegrasTorre();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'TORRE_MICO',
+      nomeExibicao: regrasTorre.nomeExibicao,
+      descricaoRegras: regrasTorre.descricaoRegras,
+      rtpTeoricoPercentual: regrasTorre.rtpTeoricoPercentual,
+      margemCasaPercentual: regrasTorre.margemCasaPercentual,
+      apostaMinimaCentavos: Math.round(regrasTorre.limitesAposta.minima * 100),
+      apostaMaximaCentavos: Math.round(regrasTorre.limitesAposta.maxima * 100),
+      parametros: regrasTorre as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('RODA_MICO')) {
+    const regrasRoda = obterRegrasRoda();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'RODA_MICO',
+      nomeExibicao: regrasRoda.nomeExibicao,
+      descricaoRegras: regrasRoda.descricaoRegras,
+      rtpTeoricoPercentual: regrasRoda.rtpTeoricoAlvoPercentual,
+      margemCasaPercentual: regrasRoda.margemCasaAlvoPercentual,
+      apostaMinimaCentavos: Math.round(regrasRoda.limitesAposta.minima * 100),
+      apostaMaximaCentavos: Math.round(regrasRoda.limitesAposta.maxima * 100),
+      parametros: regrasRoda as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });

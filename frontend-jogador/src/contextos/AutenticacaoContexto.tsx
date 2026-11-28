@@ -51,9 +51,10 @@ interface ContextoAutenticacaoValor {
   token: string | null;
   carregando: boolean;
   entrar: (email: string, senha: string) => Promise<void>;
-  cadastrar: (dados: DadosCadastro) => Promise<void>;
+  cadastrar: (dados: DadosCadastro) => Promise<{ chaveRecuperacao?: string }>;
   sair: () => Promise<void>;
   atualizarSaldoLocal: (saldo: ResumoSaldo) => void;
+  atualizarSessaoLocal: (dados: { token: string; usuario: UsuarioPublico }) => void;
   recarregarPerfil: () => Promise<void>;
 }
 
@@ -187,7 +188,17 @@ export function ProvedorAutenticacao({
     definirTokenEmMemoria(resposta.token);
     setToken(resposta.token);
     setUsuario(resposta.usuario);
+    return { chaveRecuperacao: resposta.chaveRecuperacao };
   }, []);
+
+  const atualizarSessaoLocal = useCallback(
+    (dados: { token: string; usuario: UsuarioPublico }) => {
+      definirTokenEmMemoria(dados.token);
+      setToken(dados.token);
+      setUsuario(dados.usuario);
+    },
+    [],
+  );
 
   const sair = useCallback(async () => {
     try {
@@ -222,6 +233,7 @@ export function ProvedorAutenticacao({
         cadastrar,
         sair,
         atualizarSaldoLocal,
+        atualizarSessaoLocal,
         recarregarPerfil,
       }}
     >

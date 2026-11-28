@@ -17,6 +17,14 @@ export class ErroApi extends Error {
   }
 }
 
+export interface PreferenciasAudioUsuario {
+  ativo: boolean;
+  musicaAtiva: boolean;
+  efeitosAtivos: boolean;
+  volumeMusica: number;
+  volumeEfeitos: number;
+}
+
 export interface UsuarioPublico {
   id: string;
   nomeCompleto: string;
@@ -28,6 +36,9 @@ export interface UsuarioPublico {
   codigoIndicacao?: string;
   saldoDisponivel: number;
   saldoBloqueado: number;
+  preferenciasAudio?: PreferenciasAudioUsuario;
+  possuiChaveRecuperacao?: boolean;
+  chaveRecuperacaoGeradaEm?: string | null;
   moeda: 'BRL';
   criadoEm: string;
 }
@@ -120,14 +131,19 @@ export type StatusDepositoPix =
   | 'CANCELADO'
   | 'ESTORNADO';
 
+export type ProvedorDepositoPix = 'MERCADOPAGO' | 'ASAAS';
+
 export interface DepositoPix {
   id: string;
   usuarioId: string;
+  provedor?: ProvedorDepositoPix;
+  provedorPagamentoId?: string;
   asaasCobrancaId: string;
   valor: number;
   status: StatusDepositoPix;
   pixCopiaECola: string | null;
   qrCodeBase64: string | null;
+  ticketUrl?: string | null;
   expiraEm: string | null;
   confirmadoEm: string | null;
   criadoEm: string;
@@ -633,9 +649,56 @@ export function cadastrarUsuario(dados: {
   dataNascimento: string;
   senha: string;
   codigoIndicacao?: string;
-}): Promise<{ token: string; usuario: UsuarioPublico }> {
+}): Promise<{
+  token: string;
+  usuario: UsuarioPublico;
+  chaveRecuperacao?: string;
+}> {
   return requisitar('/api/autenticacao/cadastro', {
     metodo: 'POST',
+    corpo: dados,
+  });
+}
+
+export function recuperarSenhaUsuario(dados: {
+  email: string;
+  cpf: string;
+  codigoRecuperacao: string;
+  novaSenha: string;
+}): Promise<{
+  mensagem: string;
+  novaChaveRecuperacao: string;
+}> {
+  return requisitar('/api/autenticacao/recuperar-senha', {
+    metodo: 'POST',
+    corpo: dados,
+  });
+}
+
+export function gerarChaveRecuperacaoUsuario(
+  token: string,
+  senhaAtual: string,
+): Promise<{
+  chaveRecuperacao: string;
+  usuario: UsuarioPublico;
+}> {
+  return requisitar('/api/autenticacao/chave-recuperacao/gerar', {
+    metodo: 'POST',
+    token,
+    corpo: { senhaAtual },
+  });
+}
+
+export function alterarSenhaUsuario(
+  token: string,
+  dados: { senhaAtual: string; novaSenha: string },
+): Promise<{
+  token: string;
+  usuario: UsuarioPublico;
+}> {
+  return requisitar('/api/autenticacao/alterar-senha', {
+    metodo: 'POST',
+    token,
     corpo: dados,
   });
 }
@@ -668,6 +731,20 @@ export function obterPerfil(
   return requisitar('/api/autenticacao/perfil', { token });
 }
 
+export function atualizarPreferenciasAudio(
+  token: string,
+  preferencias: Partial<PreferenciasAudioUsuario>,
+): Promise<{
+  preferenciasAudio: PreferenciasAudioUsuario;
+  usuario: UsuarioPublico;
+}> {
+  return requisitar('/api/autenticacao/preferencias-audio', {
+    metodo: 'PATCH',
+    token,
+    corpo: preferencias,
+  });
+}
+
 export function obterSaldo(token: string): Promise<ResumoSaldo> {
   return requisitar('/api/carteira/saldo', { token });
 }
@@ -680,6 +757,20 @@ export function gerarDepositoPix(
     metodo: 'POST',
     token,
     corpo: dados,
+  });
+}
+
+export function verificarDepositoPix(
+  token: string,
+  depositoId: string,
+): Promise<{
+  acao: string;
+  deposito: DepositoPix;
+  saldo?: ResumoSaldo | null;
+}> {
+  return requisitar(`/api/carteira/depositos/${encodeURIComponent(depositoId)}/verificar`, {
+    metodo: 'POST',
+    token,
   });
 }
 
@@ -1094,6 +1185,250 @@ export function listarHistoricoPlinko(
 ): Promise<ResultadoPaginado<RodadaPlinkoRegistro>> {
   return requisitar(
     `/api/jogos/plinko/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}
+
+export type DificuldadeTorre = 'FACIL' | 'MEDIO' | 'DIFICIL' | 'EXTREMO';
+export type StatusPartidaTorre =
+  | 'EM_ANDAMENTO'
+  | 'CASHOUT'
+  | 'VITORIA_COMPLETA'
+  | 'DERROTA_ARMADILHA';
+
+export interface TabelaDificuldadeTorre {
+  dificuldade: DificuldadeTorre;
+  portas: number;
+  armadilhas: number;
+  seguras: number;
+  multiplicadores: number[];
+}
+
+export interface RegrasTorre {
+  jogo: 'TORRE_MICO';
+  nomeExibicao: string;
+  descricaoRegras: string;
+  totalAndares: number;
+  moeda: 'BRL';
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+  };
+  dificuldades: TabelaDificuldadeTorre[];
+}
+
+export interface PartidaTorrePublica {
+  id: string;
+  usuarioId: string;
+  status: StatusPartidaTorre;
+  dificuldade: DificuldadeTorre;
+  portas: number;
+  valorApostado: number;
+  escolhas: number[];
+  andarAtual: number;
+  portaArmadilhaAtingida: number | null;
+  armadilhas: number[][] | null;
+  sementeVerificacao: string | null;
+  hashTorre: string;
+  multiplicadorAtual: number;
+  proximoMultiplicador: number | null;
+  valorPremioAtual: number;
+  chaveIdempotencia: string;
+  criadoEm: string;
+  encerradaEm: string | null;
+}
+
+export interface RodadaTorreRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'TORRE_MICO';
+  valorApostado: number;
+  multiplicadorAplicado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  entradaAposta: {
+    valorApostado: number;
+    dificuldade: DificuldadeTorre;
+  };
+  resultadoSorteio: {
+    ganhou: boolean;
+    status: Exclude<StatusPartidaTorre, 'EM_ANDAMENTO'>;
+    dificuldade: DificuldadeTorre;
+    andaresSuperados: number;
+    escolhas: number[];
+    armadilhas: number[][];
+    portaArmadilhaAtingida: number | null;
+    hashTorre: string;
+    sementeVerificacao: string;
+  };
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoAcaoTorre {
+  partida: PartidaTorrePublica;
+  rodada: RodadaTorreRegistro | null;
+  saldo: ResumoSaldo;
+  idempotente?: boolean;
+}
+
+export function obterRegrasTorre(): Promise<RegrasTorre> {
+  return requisitar('/api/jogos/torre/regras');
+}
+
+export function obterPartidaAtivaTorre(
+  token: string,
+): Promise<{ partida: PartidaTorrePublica | null }> {
+  return requisitar('/api/jogos/torre/ativa', { token });
+}
+
+export function iniciarTorre(
+  token: string,
+  dados: {
+    valorApostado: number;
+    dificuldade: DificuldadeTorre;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoAcaoTorre> {
+  return requisitar('/api/jogos/torre/iniciar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function escolherPortaTorre(
+  token: string,
+  dados: {
+    partidaId?: string;
+    porta: number;
+  },
+): Promise<ResultadoAcaoTorre> {
+  return requisitar('/api/jogos/torre/escolher', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function sacarTorre(
+  token: string,
+  dados: {
+    partidaId?: string;
+  } = {},
+): Promise<ResultadoAcaoTorre> {
+  return requisitar('/api/jogos/torre/sacar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoTorre(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaTorreRegistro>> {
+  return requisitar(
+    `/api/jogos/torre/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}
+
+// ============================================================================
+// Roda do Mico (10, 20 ou 30 fatias • Risco Baixo, Médio ou Alto)
+// ============================================================================
+
+export type SegmentosRoda = 10 | 20 | 30;
+export type RiscoRoda = 'BAIXO' | 'MEDIO' | 'ALTO';
+export type CorSegmentoRoda = 'CINZA' | 'AZUL' | 'VERDE' | 'ROXO' | 'OURO';
+
+export interface FatiaRoda {
+  indice: number;
+  multiplicador: number;
+  cor: CorSegmentoRoda;
+}
+
+export interface FaixaMultiplicadorRoda {
+  multiplicador: number;
+  cor: CorSegmentoRoda;
+  quantidadeFatias: number;
+}
+
+export interface RegrasRoda {
+  jogo: 'RODA_MICO';
+  nomeExibicao: string;
+  descricaoRegras: string;
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+    moeda: 'BRL';
+  };
+  segmentosPermitidos: SegmentosRoda[];
+  riscosPermitidos: RiscoRoda[];
+  tabelas: Record<
+    SegmentosRoda,
+    Record<
+      RiscoRoda,
+      {
+        fatias: FatiaRoda[];
+        faixas: FaixaMultiplicadorRoda[];
+        rtpTeoricoPercentual: number;
+      }
+    >
+  >;
+}
+
+export interface RodadaRodaRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'RODA_MICO';
+  segmentos: SegmentosRoda;
+  risco: RiscoRoda;
+  indiceSegmento: number;
+  corSegmento: CorSegmentoRoda;
+  multiplicadorAplicado: number;
+  valorApostado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  ganhou: boolean;
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoRodadaRoda {
+  rodada: RodadaRodaRegistro;
+  saldo: ResumoSaldo;
+  idempotente: boolean;
+}
+
+export function obterRegrasRoda(): Promise<RegrasRoda> {
+  return requisitar('/api/jogos/roda/regras');
+}
+
+export function apostarRoda(
+  token: string,
+  dados: {
+    segmentos: SegmentosRoda;
+    risco: RiscoRoda;
+    valorApostado: number;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoRodadaRoda> {
+  return requisitar('/api/jogos/roda/apostar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoRoda(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaRodaRegistro>> {
+  return requisitar(
+    `/api/jogos/roda/historico?pagina=${pagina}&limite=${limite}`,
     { token },
   );
 }

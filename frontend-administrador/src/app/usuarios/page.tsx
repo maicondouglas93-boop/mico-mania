@@ -3,9 +3,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Ban,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Eye,
+  KeyRound,
   LogOut,
   PlusCircle,
   RefreshCw,
@@ -20,9 +23,11 @@ import {
   DetalhesUsuarioAdmin,
   encerrarSessoesUsuarioAdmin,
   ErroApiAdmin,
+  gerarCodigoRecuperacaoAdmin,
   listarUsuariosAdmin,
   obterDetalhesUsuarioAdmin,
   obterSessoesAtivasUsuarioAdmin,
+  ResultadoCodigoRecuperacaoAdmin,
   UsuarioPublico,
 } from '@/servicos/apiAdmin';
 import { formatarBrl, formatarDataHora } from '@/servicos/formatacao';
@@ -66,6 +71,12 @@ export default function PaginaUsuariosAdmin() {
     null,
   );
   const [encerrandoSessoesId, setEncerrandoSessoesId] = useState<string | null>(
+    null,
+  );
+  const [gerandoCodigoId, setGerandoCodigoId] = useState<string | null>(null);
+  const [codigoGeradoModal, setCodigoGeradoModal] =
+    useState<ResultadoCodigoRecuperacaoAdmin | null>(null);
+  const [copiadoTipo, setCopiadoTipo] = useState<'codigo' | 'instrucao' | null>(
     null,
   );
 
@@ -182,6 +193,46 @@ export default function PaginaUsuariosAdmin() {
       );
     } finally {
       setEncerrandoSessoesId(null);
+    }
+  }
+
+  async function lidarComGerarCodigoRecuperacao(usuarioAlvo: {
+    id: string;
+    nomeCompleto: string;
+  }) {
+    if (!token) return;
+    setErro(null);
+    setMensagem(null);
+    setGerandoCodigoId(usuarioAlvo.id);
+
+    try {
+      const resultado = await gerarCodigoRecuperacaoAdmin(token, usuarioAlvo.id);
+      setCopiadoTipo(null);
+      setCodigoGeradoModal(resultado);
+      setMensagem(
+        `Código temporário de recuperação emitido para ${usuarioAlvo.nomeCompleto} (válido por ${resultado.validadeMinutos} min).`,
+      );
+    } catch (err) {
+      setErro(
+        err instanceof ErroApiAdmin
+          ? err.message
+          : 'Erro ao gerar código temporário de recuperação.',
+      );
+    } finally {
+      setGerandoCodigoId(null);
+    }
+  }
+
+  async function copiarTextoRecuperacao(
+    texto: string,
+    tipo: 'codigo' | 'instrucao',
+  ) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiadoTipo(tipo);
+      window.setTimeout(() => setCopiadoTipo(null), 2200);
+    } catch {
+      // ignora bloqueio de clipboard
     }
   }
 
@@ -520,6 +571,19 @@ export default function PaginaUsuariosAdmin() {
                           >
                             Creditar
                           </button>
+                          {u.papel === 'JOGADOR' && u.ativo && (
+                            <button
+                              type="button"
+                              onClick={() => void lidarComGerarCodigoRecuperacao(u)}
+                              disabled={gerandoCodigoId === u.id}
+                              title="Gerar código temporário de recuperação de senha"
+                              aria-label={`Gerar código de recuperação para ${u.nomeCompleto}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+                            >
+                              <KeyRound className="h-3 w-3" />
+                              {gerandoCodigoId === u.id ? 'Gerando...' : 'Senha'}
+                            </button>
+                          )}
                           {!ehProprioAdmin && (
                             <>
                               <button
@@ -667,23 +731,53 @@ export default function PaginaUsuariosAdmin() {
                   Sessões ativas:{' '}
                   <strong className="font-mono text-amber-300">
                     {sessoesAtivasDossie ?? 0}
+                  </strong>{' '}
+                  • Chave pessoal:{' '}
+                  <strong
+                    className={
+                      dossie.usuario.possuiChaveRecuperacao
+                        ? 'text-emerald-400'
+                        : 'text-stone-400'
+                    }
+                  >
+                    {dossie.usuario.possuiChaveRecuperacao
+                      ? 'Configurada'
+                      : 'Pendente'}
                   </strong>
                 </span>
               </div>
 
-              {dossie.usuario.id !== adminLogado?.id && (
-                <button
-                  type="button"
-                  onClick={() => void lidarComEncerrarSessoes(dossie.usuario)}
-                  disabled={encerrandoSessoesId === dossie.usuario.id}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  {encerrandoSessoesId === dossie.usuario.id
-                    ? 'Encerrando...'
-                    : 'Encerrar todas as sessões'}
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {dossie.usuario.papel === 'JOGADOR' && dossie.usuario.ativo && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void lidarComGerarCodigoRecuperacao(dossie.usuario)
+                    }
+                    disabled={gerandoCodigoId === dossie.usuario.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {gerandoCodigoId === dossie.usuario.id
+                      ? 'Gerando código...'
+                      : 'Gerar Código de Senha'}
+                  </button>
+                )}
+
+                {dossie.usuario.id !== adminLogado?.id && (
+                  <button
+                    type="button"
+                    onClick={() => void lidarComEncerrarSessoes(dossie.usuario)}
+                    disabled={encerrandoSessoesId === dossie.usuario.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    {encerrandoSessoesId === dossie.usuario.id
+                      ? 'Encerrando...'
+                      : 'Encerrar todas as sessões'}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Últimas Rodadas do Usuário */}
@@ -783,6 +877,107 @@ export default function PaginaUsuariosAdmin() {
                   )}
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Código Temporário de Contingência (Recuperação de Senha) */}
+      {codigoGeradoModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Código temporário de recuperação"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md space-y-5 rounded-3xl border border-amber-500/35 bg-[#121016] p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-stone-800 pb-3.5">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  Código Temporário de Recuperação
+                </h2>
+                <p className="text-xs text-stone-400">
+                  {codigoGeradoModal.usuario.nomeCompleto} (
+                  {codigoGeradoModal.usuario.email})
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCodigoGeradoModal(null)}
+                aria-label="Fechar modal de código"
+                className="rounded-lg border border-stone-700 p-1.5 text-stone-300 hover:border-amber-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-amber-400/40 bg-[#0b0a0d] p-4 text-center">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-stone-400">
+                Uso Único • Válido até{' '}
+                {formatarDataHora(codigoGeradoModal.expiraEm)}
+              </span>
+              <p
+                data-testid="codigo-temporario-admin"
+                className="mt-1.5 select-all font-mono text-2xl font-black tracking-wider text-amber-300"
+              >
+                {codigoGeradoModal.codigoTemporario}
+              </p>
+            </div>
+
+            <p className="text-xs leading-relaxed text-stone-300">
+              Envie este código apenas ao titular verificado. O cliente deverá
+              acessar <strong>/recuperar-senha</strong>, informar e-mail + CPF +
+              este código e definir sua nova senha. Após 1 uso ou 5 tentativas
+              inválidas, o código expira automaticamente.
+            </p>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void copiarTextoRecuperacao(
+                    codigoGeradoModal.codigoTemporario,
+                    'codigo',
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-700 bg-[#1a1720] px-3 py-2.5 text-xs font-semibold text-white hover:border-amber-400"
+              >
+                {copiadoTipo === 'codigo' ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-400" />
+                    Código Copiado!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-amber-300" />
+                    Copiar Código
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  void copiarTextoRecuperacao(
+                    `Olá, ${codigoGeradoModal.usuario.nomeCompleto}! Seu código temporário de recuperação Mico Mania é ${codigoGeradoModal.codigoTemporario} (válido por ${codigoGeradoModal.validadeMinutos} minutos, uso único). Acesse /recuperar-senha com seu e-mail e CPF para criar uma nova senha.`,
+                    'instrucao',
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2.5 text-xs font-bold text-stone-950 hover:brightness-105"
+              >
+                {copiadoTipo === 'instrucao' ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    Mensagem Copiada!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copiar Mensagem
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

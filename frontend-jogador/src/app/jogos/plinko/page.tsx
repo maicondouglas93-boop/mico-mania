@@ -1,14 +1,13 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, History, Sparkles, Zap } from 'lucide-react';
+import { History, Sparkles, Zap } from 'lucide-react';
 import { CelebracaoPremio } from '@/componentes/CelebracaoPremio';
 import { ControlesAposta } from '@/componentes/ControlesAposta';
+import { ModalPalcoJogo } from '@/componentes/ModalPalcoJogo';
 import {
   Alerta,
-  Badge,
   Botao,
   CabecalhoCartao,
   Cartao,
@@ -37,11 +36,15 @@ import {
   formatarMultiplicador,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
+import { useAudioJogo } from '@/audio/useAudioJogo';
 import {
-  tocarCliqueBotao,
+  tocarBonusPlinko,
   tocarDerrotaSuave,
-  tocarParadaRolo,
-  tocarTickRolo,
+  tocarDestinoPlinko,
+  tocarMoedas,
+  tocarPinoPlinko,
+  tocarSelecao,
+  tocarSoltarPlinko,
   tocarVitoria,
 } from '@/utilitarios/somJogo';
 
@@ -184,6 +187,7 @@ function obterEstiloSlot(multiplicador: number, ativo: boolean) {
 }
 
 export default function PaginaPlinko() {
+  useAudioJogo('plinko');
   const { usuario, token, atualizarSaldoLocal } = useAutenticacao();
   const { notificar } = useNotificacoes();
 
@@ -340,7 +344,7 @@ export default function PaginaPlinko() {
         ultimoIndicePino = segIndex + 1;
         iluminarPino(p1.pinoChave);
         if (!modoTurbo || segIndex % 2 === 0) {
-          tocarTickRolo();
+          tocarPinoPlinko(segIndex, linhasUsadas, caminho[segIndex] ?? 'D');
         }
       }
 
@@ -378,7 +382,7 @@ export default function PaginaPlinko() {
     setErro(null);
     setEnviandoAposta(true);
     setMostrarCelebracao(false);
-    tocarCliqueBotao();
+    tocarSoltarPlinko();
 
     try {
       const resp = await apostarPlinko(token, {
@@ -414,8 +418,9 @@ export default function PaginaPlinko() {
           const timerSlot = setTimeout(() => setSlotPulsando(null), 550);
           timersRef.current.push(timerSlot);
 
-          tocarParadaRolo(rodada.indiceSlot);
+          tocarDestinoPlinko(rodada.ganhou);
           if (rodada.multiplicadorAplicado >= 3) {
+            tocarBonusPlinko();
             tocarVitoria(rodada.multiplicadorAplicado >= 10);
             setMostrarCelebracao(true);
             const timerCelebracao = setTimeout(
@@ -429,7 +434,7 @@ export default function PaginaPlinko() {
               tipo: 'sucesso',
             });
           } else if (rodada.ganhou) {
-            tocarVitoria(false);
+            tocarMoedas();
           } else {
             tocarDerrotaSuave();
           }
@@ -450,61 +455,92 @@ export default function PaginaPlinko() {
     }
   }
 
-  return (
-    <div className="space-y-2.5 pb-6 sm:space-y-4">
-      <CelebracaoPremio
-        ativo={mostrarCelebracao}
-        epico={(ultimaRodada?.multiplicadorAplicado ?? 0) >= 10}
-      />
-
-      {/* Cabeçalho enxuto em linha única */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          <Link
-            href="/"
-            className={cn(
-              classesBotao({ variante: 'secundario', tamanho: 'sm' }),
-              'h-8 border-[#34414D] bg-[#162229] px-2.5 text-xs text-[#A2B6AC] hover:text-white',
-            )}
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Lobby
-          </Link>
-          <div className="flex items-center gap-2">
-            <div className="relative h-8 w-8 overflow-hidden rounded-lg border border-[#01DA7F]/40 bg-[#162229]">
-              <Image
-                src="/imagens/jogo-plinko.jpg"
-                alt="Plinko Mico"
-                fill
-                sizes="32px"
-                className="object-cover"
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
-                {regras?.nomeExibicao ?? 'Plinko Mico'}
-              </h1>
-              <Badge variante="ouro">NOVO</Badge>
-            </div>
+  const conteudoAuxiliar = (
+    <Cartao className="border-[#34414D] bg-[#162229]">
+      <CabecalhoCartao className="pb-2">
+        <TituloCartao className="flex items-center gap-2 text-base text-white">
+          <History className="h-4 w-4 text-[#01DA7F]" />
+          Histórico Recente
+        </TituloCartao>
+      </CabecalhoCartao>
+      <div className="p-4 pt-1">
+        {!token ? (
+          <EstadoVazio
+            titulo="Entre na sua conta"
+            descricao="Faça login para acompanhar suas jogadas no Plinko Mico."
+          />
+        ) : carregandoHistorico ? (
+          <EsqueletoTabela linhas={4} />
+        ) : historico.length === 0 ? (
+          <EstadoVazio
+            titulo="Nenhuma jogada ainda"
+            descricao="Solte a primeira bola na pirâmide para ver seu histórico aqui."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#34414D] text-[#A2B6AC]">
+                  <th className="py-2 pr-3 font-semibold">Horário</th>
+                  <th className="py-2 pr-3 font-semibold">Configuração</th>
+                  <th className="py-2 pr-3 font-semibold">Aposta</th>
+                  <th className="py-2 pr-3 font-semibold">Multiplicador</th>
+                  <th className="py-2 text-right font-semibold">Prêmio</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#34414D]/60">
+                {historico.map((rodada) => (
+                  <tr key={rodada.id} className="text-[#E8F8F0]">
+                    <td className="py-2 pr-3 font-mono text-[11px] text-[#A2B6AC]">
+                      {formatarDataHora(rodada.criadoEm)}
+                    </td>
+                    <td className="py-2 pr-3">
+                      {rodada.linhas}L • {ROTULOS_RISCO[rodada.risco]}
+                    </td>
+                    <td className="py-2 pr-3 font-mono">
+                      {formatarBrl(rodada.valorApostado)}
+                    </td>
+                    <td className="py-2 pr-3">
+                      <span
+                        className={cn(
+                          'rounded-md px-2 py-0.5 font-mono text-[11px] font-bold',
+                          rodada.ganhou
+                            ? 'bg-[#01DA7F]/20 text-[#01DA7F]'
+                            : 'bg-[#0B141A] text-[#A2B6AC]',
+                        )}
+                      >
+                        {formatarMultiplicador(rodada.multiplicadorAplicado)}
+                      </span>
+                    </td>
+                    <td
+                      className={cn(
+                        'py-2 text-right font-mono font-bold',
+                        rodada.ganhou ? 'text-[#01DA7F]' : 'text-[#A2B6AC]',
+                      )}
+                    >
+                      {formatarBrl(rodada.valorPremio)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        )}
+      </div>
+    </Cartao>
+  );
 
-        {(ultimaRodada || ultimosResultados.length > 0) && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {ultimaRodada && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-[#34414D] bg-[#162229] px-2.5 py-1">
-                <span className="text-[11px] text-[#A2B6AC]">Último:</span>
-                <span
-                  className={cn(
-                    'font-mono text-xs font-bold',
-                    ultimaRodada.ganhou ? 'text-[#01DA7F]' : 'text-stone-300',
-                  )}
-                >
-                  {formatarMultiplicador(ultimaRodada.multiplicadorAplicado)}
-                </span>
-              </div>
-            )}
-            {ultimosResultados.slice(0, 5).map((item) => (
+  return (
+    <ModalPalcoJogo
+      titulo={regras?.nomeExibicao ?? 'Plinko Mico'}
+      subtitulo={`${linhas} linhas • Risco ${ROTULOS_RISCO[risco]}`}
+      selo="NOVO"
+      imagem="/imagens/jogo-plinko.jpg"
+      conteudoAuxiliar={conteudoAuxiliar}
+      acoesTopo={
+        ultimosResultados.length > 0 ? (
+          <div className="hidden items-center gap-1 lg:flex">
+            {ultimosResultados.slice(0, 4).map((item) => (
               <span
                 key={item.id}
                 className={cn(
@@ -520,14 +556,19 @@ export default function PaginaPlinko() {
               </span>
             ))}
           </div>
-        )}
-      </div>
+        ) : undefined
+      }
+    >
+      <CelebracaoPremio
+        ativo={mostrarCelebracao}
+        epico={(ultimaRodada?.multiplicadorAplicado ?? 0) >= 10}
+      />
 
-      {erro && <Alerta variante="erro">{erro}</Alerta>}
+      {erro && <Alerta variante="erro" className="mb-2">{erro}</Alerta>}
 
       {/* Console Unificado: Pirâmide + Controles Colados */}
       <Cartao className="overflow-hidden border-[#34414D] bg-[#162229]">
-        <div className="grid lg:grid-cols-12 lg:divide-x lg:divide-[#34414D]">
+        <div className="grid items-center lg:grid-cols-12 lg:divide-x lg:divide-[#34414D]">
           {/* Área da Pirâmide Plinko */}
           <div className="p-2.5 sm:p-3.5 lg:col-span-7">
             <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-[#A2B6AC]">
@@ -536,7 +577,20 @@ export default function PaginaPlinko() {
                 Pirâmide Plinko
               </span>
               <span className="font-mono text-[#A2B6AC]">
-                {linhas} linhas • Risco {ROTULOS_RISCO[risco]}
+                {ultimaRodada ? (
+                  <>
+                    Último:{' '}
+                    <strong
+                      className={
+                        ultimaRodada.ganhou ? 'text-[#01DA7F]' : 'text-white'
+                      }
+                    >
+                      {formatarMultiplicador(ultimaRodada.multiplicadorAplicado)}
+                    </strong>{' '}
+                    •{' '}
+                  </>
+                ) : null}
+                {linhas}L • {ROTULOS_RISCO[risco]}
               </span>
             </div>
 
@@ -546,7 +600,7 @@ export default function PaginaPlinko() {
               <div className="relative overflow-hidden rounded-xl border border-[#34414D] bg-gradient-to-b from-[#090F1F] via-[#0E1A20] to-[#0B141A] p-1.5 sm:p-3">
                 <svg
                   viewBox={`0 0 ${LARGURA_SVG} ${ALTURA_SVG}`}
-                  className="mx-auto block h-auto max-h-[34svh] w-full max-w-[540px] select-none sm:max-h-none"
+                  className="mx-auto block h-auto max-h-[38dvh] w-full max-w-[540px] select-none sm:max-h-[430px]"
                   role="img"
                   aria-label="Tabuleiro Plinko Mico"
                 >
@@ -565,7 +619,6 @@ export default function PaginaPlinko() {
                     </filter>
                   </defs>
 
-                  {/* Marcador de lançamento superior */}
                   <circle
                     cx={CENTRO_X}
                     cy={14}
@@ -576,7 +629,6 @@ export default function PaginaPlinko() {
                     strokeWidth={1.5}
                   />
 
-                  {/* Pinos da pirâmide */}
                   {geometria.pinos.map((pino) => {
                     const aceso = Boolean(pinosAcesos[pino.chave]);
                     return (
@@ -601,7 +653,6 @@ export default function PaginaPlinko() {
                     );
                   })}
 
-                  {/* Bolinhas em movimento */}
                   {bolinhas.map((bola) => (
                     <g key={bola.id} filter="url(#glowPlinko)">
                       <circle
@@ -615,7 +666,6 @@ export default function PaginaPlinko() {
                     </g>
                   ))}
 
-                  {/* Compartimentos de multiplicador na base */}
                   {multiplicadoresAtuais.map((mult, idx) => {
                     const cx = geometria.slotsX[idx] ?? CENTRO_X;
                     const ativo = slotPulsando === idx;
@@ -666,7 +716,6 @@ export default function PaginaPlinko() {
           {/* Área de Controles Colada ao Tabuleiro */}
           <div className="border-t border-[#34414D] p-2.5 sm:p-4 lg:col-span-5 lg:border-t-0">
             <form onSubmit={soltarBola} className="space-y-2.5 sm:space-y-3.5">
-              {/* Barra de Ação Principal Imediatamente Junto da Pirâmide */}
               <div className="flex items-center gap-2">
                 {token ? (
                   <Botao
@@ -691,7 +740,7 @@ export default function PaginaPlinko() {
                 <button
                   type="button"
                   onClick={() => {
-                    tocarCliqueBotao();
+                    tocarSelecao();
                     setModoTurbo((v) => !v);
                   }}
                   aria-pressed={modoTurbo}
@@ -707,7 +756,6 @@ export default function PaginaPlinko() {
                 </button>
               </div>
 
-              {/* Valor da Aposta */}
               {regras ? (
                 <ControlesAposta
                   idInput="valor-aposta-plinko"
@@ -724,7 +772,6 @@ export default function PaginaPlinko() {
                 <Esqueleto className="h-20 w-full rounded-xl bg-[#0B141A]" />
               )}
 
-              {/* Risco e Linhas em Linha Compacta */}
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <span className="block text-[11px] font-semibold text-[#A2B6AC]">
@@ -739,7 +786,7 @@ export default function PaginaPlinko() {
                           type="button"
                           disabled={configuracaoTravada}
                           onClick={() => {
-                            tocarCliqueBotao();
+                            tocarSelecao();
                             setRisco(opcao);
                           }}
                           className={cn(
@@ -769,7 +816,7 @@ export default function PaginaPlinko() {
                           type="button"
                           disabled={configuracaoTravada}
                           onClick={() => {
-                            tocarCliqueBotao();
+                            tocarSelecao();
                             setLinhas(qtd);
                           }}
                           className={cn(
@@ -790,80 +837,6 @@ export default function PaginaPlinko() {
           </div>
         </div>
       </Cartao>
-
-      {/* Histórico Recente */}
-      <Cartao className="border-[#34414D] bg-[#162229]">
-        <CabecalhoCartao className="pb-2">
-          <TituloCartao className="flex items-center gap-2 text-base text-white">
-            <History className="h-4 w-4 text-[#01DA7F]" />
-            Histórico Recente
-          </TituloCartao>
-        </CabecalhoCartao>
-        <div className="p-4 pt-1">
-          {!token ? (
-            <EstadoVazio
-              titulo="Entre na sua conta"
-              descricao="Faça login para acompanhar suas jogadas no Plinko Mico."
-            />
-          ) : carregandoHistorico ? (
-            <EsqueletoTabela linhas={4} />
-          ) : historico.length === 0 ? (
-            <EstadoVazio
-              titulo="Nenhuma jogada ainda"
-              descricao="Solte a primeira bola na pirâmide para ver seu histórico aqui."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#34414D] text-[#A2B6AC]">
-                    <th className="py-2 pr-3 font-semibold">Horário</th>
-                    <th className="py-2 pr-3 font-semibold">Configuração</th>
-                    <th className="py-2 pr-3 font-semibold">Aposta</th>
-                    <th className="py-2 pr-3 font-semibold">Multiplicador</th>
-                    <th className="py-2 text-right font-semibold">Prêmio</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#34414D]/60">
-                  {historico.map((rodada) => (
-                    <tr key={rodada.id} className="text-[#E8F8F0]">
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-[#A2B6AC]">
-                        {formatarDataHora(rodada.criadoEm)}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        {rodada.linhas}L • {ROTULOS_RISCO[rodada.risco]}
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono">
-                        {formatarBrl(rodada.valorApostado)}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <span
-                          className={cn(
-                            'rounded-md px-2 py-0.5 font-mono text-[11px] font-bold',
-                            rodada.ganhou
-                              ? 'bg-[#01DA7F]/20 text-[#01DA7F]'
-                              : 'bg-[#0B141A] text-[#A2B6AC]',
-                          )}
-                        >
-                          {formatarMultiplicador(rodada.multiplicadorAplicado)}
-                        </span>
-                      </td>
-                      <td
-                        className={cn(
-                          'py-2.5 text-right font-mono font-bold',
-                          rodada.ganhou ? 'text-[#01DA7F]' : 'text-[#A2B6AC]',
-                        )}
-                      >
-                        {formatarBrl(rodada.valorPremio)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </Cartao>
-    </div>
+    </ModalPalcoJogo>
   );
 }

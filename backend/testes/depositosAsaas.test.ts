@@ -95,14 +95,14 @@ describe('Depósitos Pix via Asaas e Webhook Autenticado', () => {
     });
   });
 
-  it('deve rejeitar depósito abaixo do mínimo (R$ 5,00) e gerar cobrança Pix idempotente', async () => {
+  it('deve rejeitar depósito abaixo do mínimo (R$ 20,00) e gerar cobrança Pix idempotente', async () => {
     const respInvalido = await fetch(`${urlBase}/api/carteira/depositos/pix`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${tokenJogador}`,
       },
-      body: JSON.stringify({ valor: 2 }),
+      body: JSON.stringify({ valor: 19 }),
     });
     assert.equal(respInvalido.status, 400);
 

@@ -27,6 +27,8 @@ export interface UsuarioPublico {
   ativo: boolean;
   saldoDisponivel: number;
   saldoBloqueado: number;
+  possuiChaveRecuperacao?: boolean;
+  chaveRecuperacaoGeradaEm?: string | null;
   moeda: 'BRL';
   criadoEm: string;
 }
@@ -87,7 +89,9 @@ export type TipoJogo =
   | 'TIGRE_DA_SORTE'
   | 'CAMPO_MINADO'
   | 'CRASH_FOGUETE'
-  | 'PLINKO';
+  | 'PLINKO'
+  | 'TORRE_MICO'
+  | 'RODA_MICO';
 
 export interface ResumoAuditoriaPlataforma {
   totalUsuarios: number;
@@ -190,6 +194,8 @@ export type StatusDepositoPix =
 export interface DepositoPixAdmin {
   id: string;
   usuarioId: string;
+  provedor?: 'MERCADOPAGO' | 'ASAAS';
+  provedorPagamentoId?: string;
   asaasCobrancaId: string;
   asaasClienteId: string;
   valor: number;
@@ -486,6 +492,30 @@ export function encerrarSessoesUsuarioAdmin(
 ): Promise<{ sessoesEncerradas: number }> {
   return requisitarAdmin(
     `/api/administracao/usuarios/${usuarioId}/sessoes/encerrar`,
+    {
+      metodo: 'POST',
+      token,
+    },
+  );
+}
+
+export interface ResultadoCodigoRecuperacaoAdmin {
+  codigoTemporario: string;
+  expiraEm: string;
+  validadeMinutos: number;
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+  };
+}
+
+export function gerarCodigoRecuperacaoAdmin(
+  token: string,
+  usuarioId: string,
+): Promise<ResultadoCodigoRecuperacaoAdmin> {
+  return requisitarAdmin(
+    `/api/administracao/usuarios/${encodeURIComponent(usuarioId)}/codigo-recuperacao`,
     {
       metodo: 'POST',
       token,

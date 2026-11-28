@@ -112,7 +112,22 @@ describe('Carteira BRL, Ledger Imutável e Fluxo de Saques Manuais via Pix', () 
     assert.equal(corpo2.idempotente, true);
   });
 
-  it('deve permitir solicitar saque bloqueando saldo, cancelar quando PENDENTE e rejeitar saque acima do saldo', async () => {
+  it('deve permitir solicitar saque bloqueando saldo, cancelar quando PENDENTE e rejeitar saque acima do saldo ou abaixo do mínimo', async () => {
+    const respAbaixoMinimo = await fetch(`${urlBase}/api/carteira/saques`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenJogador}`,
+      },
+      body: JSON.stringify({
+        valor: 25,
+        tipoChavePix: 'CPF',
+        chavePix: '529.982.247-25',
+        nomeTitular: 'Carlos Jogador',
+      }),
+    });
+    assert.equal(respAbaixoMinimo.status, 400);
+
     const respExcedente = await fetch(`${urlBase}/api/carteira/saques`, {
       method: 'POST',
       headers: {

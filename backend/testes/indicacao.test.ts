@@ -129,7 +129,7 @@ describe('Bônus por Indicação: Configuração Admin, Gatilho Depósito/Cadast
           ativa: true,
           valorBonusIndicador: 25,
           valorBonusIndicado: 5,
-          depositoMinimo: 20,
+          depositoMinimo: 30,
           gatilho: 'PRIMEIRO_DEPOSITO',
         }),
       },
@@ -167,7 +167,7 @@ describe('Bônus por Indicação: Configuração Admin, Gatilho Depósito/Cadast
           ativa: true,
           valorBonusIndicador: 25,
           valorBonusIndicado: 5,
-          depositoMinimo: 20,
+          depositoMinimo: 30,
           gatilho: 'PRIMEIRO_DEPOSITO',
         }),
       },
@@ -215,15 +215,15 @@ describe('Bônus por Indicação: Configuração Admin, Gatilho Depósito/Cadast
     const tokenIndicado = bodyCad.token;
     assert.equal(bodyCad.usuario.saldoDisponivel, 0);
 
-    // 2. Depósito abaixo do mínimo (R$ 10,00 < R$ 20,00) NÃO libera o bônus
-    valorGatewaySimulado = 10;
+    // 2. Depósito abaixo do mínimo (R$ 20,00 < R$ 30,00) NÃO libera o bônus
+    valorGatewaySimulado = 20;
     const depMenor = await fetch(`${urlBase}/api/carteira/depositos/pix`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${tokenIndicado}`,
       },
-      body: JSON.stringify({ valor: 10, chaveIdempotencia: 'dep-ind-10' }),
+      body: JSON.stringify({ valor: 20, chaveIdempotencia: 'dep-ind-20' }),
     });
     assert.equal(depMenor.status, 201);
     const cobrancaMenor = (await depMenor.json()) as {
@@ -254,15 +254,15 @@ describe('Bônus por Indicação: Configuração Admin, Gatilho Depósito/Cadast
     assert.equal(bodyResumoPend.indicadosCreditados, 0);
     assert.equal(bodyResumoPend.totalBonusRecebido, 0);
 
-    // 3. Depósito qualificador >= R$ 20,00 (R$ 25,00) libera R$ 25 indicador + R$ 5 indicado
-    valorGatewaySimulado = 25;
+    // 3. Depósito qualificador >= R$ 30,00 (R$ 35,00) libera R$ 25 indicador + R$ 5 indicado
+    valorGatewaySimulado = 35;
     const depQual = await fetch(`${urlBase}/api/carteira/depositos/pix`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${tokenIndicado}`,
       },
-      body: JSON.stringify({ valor: 25, chaveIdempotencia: 'dep-ind-25' }),
+      body: JSON.stringify({ valor: 35, chaveIdempotencia: 'dep-ind-35' }),
     });
     assert.equal(depQual.status, 201);
     const cobrancaQual = (await depQual.json()) as {
@@ -289,7 +289,7 @@ describe('Bônus por Indicação: Configuração Admin, Gatilho Depósito/Cadast
         'Content-Type': 'application/json',
         Authorization: `Bearer ${tokenIndicado}`,
       },
-      body: JSON.stringify({ valor: 25, chaveIdempotencia: 'dep-ind-extra' }),
+      body: JSON.stringify({ valor: 35, chaveIdempotencia: 'dep-ind-extra' }),
     });
     const cobrancaExtra = (await depExtra.json()) as {
       deposito: { asaasCobrancaId: string };
@@ -332,8 +332,8 @@ describe('Bônus por Indicação: Configuração Admin, Gatilho Depósito/Cadast
     const bodySaldoAmigo = (await saldoIndicado.json()) as {
       saldoDisponivel: number;
     };
-    // 10 + 25 + 25 (depósitos) + 5 (bônus indicado) = 65
-    assert.equal(bodySaldoAmigo.saldoDisponivel, 65);
+    // 20 + 35 + 35 (depósitos) + 5 (bônus indicado) = 95
+    assert.equal(bodySaldoAmigo.saldoDisponivel, 95);
   });
 
   it('deve liberar bônus imediatamente no cadastro quando gatilho=CADASTRO e ignorar quando ativa=false', async () => {

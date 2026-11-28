@@ -1,126 +1,229 @@
-const CHAVE_PREFERENCIA_SOM = 'mico_mania_som';
-
-let contextoAudio: AudioContext | null = null;
-
-function obterContextoAudio(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-
-  if (!somEstaAtivo()) return null;
-
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-
-  if (!AudioCtx) return null;
-
-  if (!contextoAudio) {
-    contextoAudio = new AudioCtx();
-  }
-
-  if (contextoAudio.state === 'suspended') {
-    void contextoAudio.resume().catch(() => null);
-  }
-
-  return contextoAudio;
-}
+import { gerenciadorAudio } from '@/audio/gerenciadorAudio';
 
 export function somEstaAtivo(): boolean {
-  if (typeof window === 'undefined') return true;
-  const salvo = window.localStorage.getItem(CHAVE_PREFERENCIA_SOM);
-  return salvo !== '0';
+  return gerenciadorAudio.obterPreferencias().ativo;
 }
 
 export function alternarSom(): boolean {
-  if (typeof window === 'undefined') return true;
-  const proximo = !somEstaAtivo();
-  window.localStorage.setItem(CHAVE_PREFERENCIA_SOM, proximo ? '1' : '0');
+  const proximo = !gerenciadorAudio.obterPreferencias().ativo;
+  void gerenciadorAudio.desbloquearAudio();
+  gerenciadorAudio.atualizarPreferencias({ ativo: proximo }, true);
   if (proximo) {
-    tocarCliqueBotao();
+    gerenciadorAudio.tocarEfeito('ui-clique', { throttleMs: 60 });
   }
   return proximo;
 }
 
-function emitirNota(
-  frequencia: number,
-  duracaoSeg: number,
-  tipo: OscillatorType,
-  volume: number,
-  atrasoSeg = 0,
-  frequenciaFinal?: number,
-): void {
-  const ctx = obterContextoAudio();
-  if (!ctx) return;
-
-  const inicio = ctx.currentTime + atrasoSeg;
-  const fim = inicio + duracaoSeg;
-
-  const osc = ctx.createOscillator();
-  const ganho = ctx.createGain();
-
-  osc.type = tipo;
-  osc.frequency.setValueAtTime(frequencia, inicio);
-  if (frequenciaFinal !== undefined) {
-    osc.frequency.exponentialRampToValueAtTime(
-      Math.max(20, frequenciaFinal),
-      fim,
-    );
-  }
-
-  ganho.gain.setValueAtTime(0.0001, inicio);
-  ganho.gain.linearRampToValueAtTime(volume, inicio + 0.012);
-  ganho.gain.exponentialRampToValueAtTime(0.0001, fim);
-
-  osc.connect(ganho);
-  ganho.connect(ctx.destination);
-
-  osc.start(inicio);
-  osc.stop(fim + 0.02);
-}
+// ---------- UI & Recompensas Comuns ----------
 
 export function tocarCliqueBotao(): void {
-  emitirNota(620, 0.045, 'triangle', 0.05, 0, 420);
+  gerenciadorAudio.tocarEfeito('ui-clique', { throttleMs: 45 });
 }
 
-export function tocarTickRolo(): void {
-  emitirNota(340, 0.032, 'sine', 0.03, 0, 220);
+export function tocarSelecao(): void {
+  gerenciadorAudio.tocarEfeito('ui-selecionar', { throttleMs: 45 });
 }
 
-export function tocarParadaRolo(indice: number): void {
-  const base = 150 + indice * 38;
-  emitirNota(base, 0.09, 'triangle', 0.09, 0, base * 0.68);
+export function tocarFicha(): void {
+  gerenciadorAudio.tocarEfeito('ui-ficha', { throttleMs: 60 });
+}
+
+export function tocarMoedas(): void {
+  gerenciadorAudio.tocarEfeito('recompensa-moedas', { throttleMs: 120 });
 }
 
 export function tocarVitoria(grande = false): void {
-  const notasBase = grande
-    ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
-    : [523.25, 659.25, 783.99, 1046.5];
+  gerenciadorAudio.tocarEfeito(
+    grande ? 'recompensa-grande' : 'recompensa-vitoria',
+    { throttleMs: 150 },
+  );
+}
 
-  notasBase.forEach((nota, i) => {
-    emitirNota(nota, grande ? 0.22 : 0.16, 'triangle', 0.09, i * 0.075);
-  });
+export function tocarJackpot(): void {
+  gerenciadorAudio.tocarEfeito('recompensa-jackpot', { throttleMs: 250 });
 }
 
 export function tocarDerrotaSuave(): void {
-  emitirNota(240, 0.14, 'sine', 0.045, 0, 175);
+  gerenciadorAudio.tocarEfeito('recompensa-derrota', { throttleMs: 120 });
 }
 
-export function tocarGemaCampoMinado(indiceGema: number): void {
-  const frequenciaBase = Math.min(1320, 480 + indiceGema * 45);
-  emitirNota(frequenciaBase, 0.11, 'triangle', 0.085, 0, frequenciaBase * 1.25);
+// ---------- Slots (Caça-Níquel 777 & Tigre da Sorte) & Rolos ----------
+
+export function tocarGiroSlot(): void {
+  gerenciadorAudio.tocarEfeito('slot-giro', { throttleMs: 150 });
 }
 
-export function tocarExplosaoMina(): void {
-  emitirNota(135, 0.24, 'sawtooth', 0.075, 0, 48);
-  emitirNota(92, 0.28, 'triangle', 0.06, 0.03, 38);
+export function tocarTickRolo(): void {
+  gerenciadorAudio.tocarEfeito('roleta-tick', {
+    volume: 0.48,
+    playbackRate: 1.08,
+    throttleMs: 75,
+  });
 }
+
+export function tocarParadaRolo(indice: number): void {
+  const rate = 0.94 + Math.min(3, Math.max(0, indice)) * 0.09;
+  gerenciadorAudio.tocarEfeito('slot-parada', {
+    playbackRate: rate,
+    throttleMs: 50,
+  });
+}
+
+export function tocarSuspenseSlot(): void {
+  gerenciadorAudio.tocarEfeito('slot-suspense', { throttleMs: 300 });
+}
+
+export function tocarBonusSlot(): void {
+  gerenciadorAudio.tocarEfeito('slot-bonus', { throttleMs: 250 });
+}
+
+// ---------- Crash Foguete ----------
 
 export function tocarLancamentoFoguete(): void {
-  emitirNota(240, 0.18, 'triangle', 0.07, 0, 620);
-  emitirNota(380, 0.2, 'sine', 0.055, 0.06, 860);
+  gerenciadorAudio.tocarEfeito('crash-decolagem', { throttleMs: 250 });
+}
+
+export function iniciarMotorCrash(): void {
+  void gerenciadorAudio.iniciarLoop('crash-motor', 'crash-motor-loop', {
+    volume: 0.72,
+    playbackRate: 0.92,
+  });
+}
+
+export function atualizarMotorCrash(multiplicador: number): void {
+  const progresso = Math.min(1, Math.log10(Math.max(1, multiplicador)) / 1.4);
+  gerenciadorAudio.atualizarLoop('crash-motor', {
+    playbackRate: 0.92 + progresso * 0.75,
+    volume: 0.68 + progresso * 0.38,
+  });
+}
+
+export function pararMotorCrash(): void {
+  gerenciadorAudio.pararLoop('crash-motor');
+}
+
+export function tocarPulsoMultiplicadorCrash(indiceMarco: number): void {
+  const rate = 0.95 + Math.min(8, Math.max(0, indiceMarco)) * 0.08;
+  gerenciadorAudio.tocarEfeito('crash-pulso-mult', {
+    playbackRate: rate,
+    volume: 0.85,
+    throttleMs: 120,
+  });
 }
 
 export function tocarExplosaoCrash(): void {
-  emitirNota(150, 0.26, 'sawtooth', 0.08, 0, 44);
-  emitirNota(88, 0.3, 'triangle', 0.065, 0.04, 34);
+  pararMotorCrash();
+  gerenciadorAudio.tocarEfeito('crash-explosao', { throttleMs: 250 });
+}
+
+// ---------- Plinko Mico ----------
+
+export function tocarSoltarPlinko(): void {
+  gerenciadorAudio.tocarEfeito('plinko-soltar', { throttleMs: 50 });
+}
+
+export function tocarPinoPlinko(
+  linha: number,
+  totalLinhas: number,
+  direcao: 'E' | 'D' = 'D',
+): void {
+  const progresso = totalLinhas > 1 ? linha / (totalLinhas - 1) : 0.5;
+  const efeito = direcao === 'D' ? 'plinko-pino-a' : 'plinko-pino-b';
+  const playbackRate = 0.9 + progresso * 0.36;
+  gerenciadorAudio.tocarEfeito(efeito, {
+    playbackRate,
+    volume: 0.82,
+    throttleMs: 32,
+  });
+}
+
+export function tocarDestinoPlinko(ganhou: boolean): void {
+  gerenciadorAudio.tocarEfeito('plinko-destino', {
+    playbackRate: ganhou ? 1.12 : 0.9,
+    throttleMs: 60,
+  });
+}
+
+export function tocarBonusPlinko(): void {
+  gerenciadorAudio.tocarEfeito('plinko-bonus', { throttleMs: 200 });
+}
+
+// ---------- Campo Minado 5x5 ----------
+
+export function tocarSuspenseMina(): void {
+  gerenciadorAudio.tocarEfeito('minas-suspense', {
+    volume: 0.7,
+    throttleMs: 120,
+  });
+}
+
+export function tocarGemaCampoMinado(indiceGema: number): void {
+  const rate = 0.92 + Math.min(14, Math.max(0, indiceGema - 1)) * 0.045;
+  gerenciadorAudio.tocarEfeito('minas-gema', {
+    playbackRate: rate,
+    throttleMs: 60,
+  });
+}
+
+export function tocarExplosaoMina(): void {
+  gerenciadorAudio.tocarEfeito('minas-explosao', { throttleMs: 250 });
+}
+
+// ---------- Roleta Europeia ----------
+
+export function iniciarGiroRoleta(): void {
+  void gerenciadorAudio.iniciarLoop('roleta-giro', 'roleta-giro', {
+    volume: 0.78,
+    playbackRate: 1.15,
+  });
+}
+
+export function atualizarGiroRoleta(progressoDesaceleracao: number): void {
+  const rate = 1.15 - Math.min(0.45, Math.max(0, progressoDesaceleracao) * 0.45);
+  gerenciadorAudio.atualizarLoop('roleta-giro', { playbackRate: rate });
+}
+
+export function pararGiroRoleta(): void {
+  gerenciadorAudio.pararLoop('roleta-giro');
+}
+
+export function tocarTickRoleta(indiceTick: number, totalTicks: number): void {
+  const prog = totalTicks > 1 ? indiceTick / (totalTicks - 1) : 0;
+  gerenciadorAudio.tocarEfeito('roleta-tick', {
+    playbackRate: 1.18 - prog * 0.25,
+    volume: 0.85,
+    throttleMs: 45,
+  });
+}
+
+export function tocarPousoRoleta(): void {
+  pararGiroRoleta();
+  gerenciadorAudio.tocarEfeito('slot-parada', {
+    playbackRate: 1.05,
+    throttleMs: 120,
+  });
+}
+
+// ---------- Dado Justo ----------
+
+export function tocarRolarDado(): void {
+  gerenciadorAudio.tocarEfeito('dado-rolar', { throttleMs: 150 });
+}
+
+export function tocarPousoDado(): void {
+  gerenciadorAudio.tocarEfeito('dado-pouso', { throttleMs: 120 });
+}
+
+// ---------- Mico Tower ----------
+
+export function tocarPortaTorre(andarAtual: number): void {
+  const rate = 0.94 + Math.min(7, Math.max(0, andarAtual - 1)) * 0.06;
+  gerenciadorAudio.tocarEfeito('torre-porta', {
+    playbackRate: rate,
+    throttleMs: 80,
+  });
+}
+
+export function tocarArmadilhaTorre(): void {
+  gerenciadorAudio.tocarEfeito('torre-armadilha', { throttleMs: 250 });
 }

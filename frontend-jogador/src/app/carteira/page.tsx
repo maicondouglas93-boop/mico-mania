@@ -4,12 +4,15 @@ import Link from 'next/link';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  CheckCircle2,
   Copy,
+  ExternalLink,
   Gift,
   QrCode,
   ReceiptText,
   RefreshCw,
   Send,
+  ShieldCheck,
   Wallet,
   XCircle,
 } from 'lucide-react';
@@ -47,6 +50,7 @@ import {
   StatusDepositoPix,
   StatusSolicitacaoSaque,
   TipoChavePix,
+  verificarDepositoPix,
 } from '@/servicos/api';
 import {
   formatarAtalhoBrl,
@@ -54,7 +58,11 @@ import {
   formatarDataHora,
 } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
-import { tocarCliqueBotao } from '@/utilitarios/somJogo';
+import {
+  tocarCliqueBotao,
+  tocarMoedas,
+  tocarVitoria,
+} from '@/utilitarios/somJogo';
 
 const BADGE_STATUS_SAQUE: Record<StatusSolicitacaoSaque, VarianteBadge> = {
   PENDENTE: 'ouro',
@@ -121,6 +129,7 @@ export default function PaginaCarteira() {
   const [valorDeposito, setValorDeposito] = useState('50');
   const [depositoAtivo, setDepositoAtivo] = useState<DepositoPix | null>(null);
   const [gerandoPix, setGerandoPix] = useState(false);
+  const [verificandoPix, setVerificandoPix] = useState(false);
   const [copiadoPix, setCopiadoPix] = useState(false);
 
   const [valor, setValor] = useState('50');
@@ -181,6 +190,77 @@ export default function PaginaCarteira() {
       void carregarCarteira();
     }
   }, [token, carregarCarteira]);
+
+  const verificarPagamentoAtivo = useCallback(
+    async (silencioso = false) => {
+      if (!token || !depositoAtivo || depositoAtivo.status !== 'PENDENTE') {
+        return;
+      }
+
+      if (!silencioso) {
+        setVerificandoPix(true);
+      }
+
+      try {
+        const resp = await verificarDepositoPix(token, depositoAtivo.id);
+        setDepositoAtivo(resp.deposito);
+
+        if (resp.deposito.status === 'CONFIRMADO') {
+          if (resp.saldo) {
+            atualizarSaldoLocal(resp.saldo);
+          }
+          tocarMoedas();
+          tocarVitoria(false);
+          setMensagem(
+            `Depósito de ${formatarBrl(resp.deposito.valor)} confirmado e creditado na sua carteira!`,
+          );
+          notificar({
+            tipo: 'sucesso',
+            titulo: 'Depósito confirmado!',
+            descricao: `${formatarBrl(resp.deposito.valor)} creditados via Mercado Pago Pix.`,
+          });
+          await carregarCarteira();
+        } else if (
+          resp.deposito.status === 'VENCIDO' ||
+          resp.deposito.status === 'CANCELADO'
+        ) {
+          await carregarCarteira();
+        } else if (!silencioso) {
+          notificar({
+            tipo: 'info',
+            titulo: 'Pagamento ainda pendente',
+            descricao:
+              'Assim que o Pix for compensado no Mercado Pago, seu saldo será atualizado automaticamente.',
+          });
+        }
+      } catch (err) {
+        if (!silencioso) {
+          const msg =
+            err instanceof ErroApi
+              ? err.message
+              : 'Não foi possível consultar o status do Pix agora.';
+          notificar({ tipo: 'erro', titulo: 'Erro na consulta', descricao: msg });
+        }
+      } finally {
+        if (!silencioso) {
+          setVerificandoPix(false);
+        }
+      }
+    },
+    [token, depositoAtivo, atualizarSaldoLocal, carregarCarteira, notificar],
+  );
+
+  useEffect(() => {
+    if (!token || !depositoAtivo || depositoAtivo.status !== 'PENDENTE') {
+      return;
+    }
+
+    const intervalo = setInterval(() => {
+      void verificarPagamentoAtivo(true);
+    }, 5000);
+
+    return () => clearInterval(intervalo);
+  }, [token, depositoAtivo, verificarPagamentoAtivo]);
 
   async function lidarComDepositoPix(evento: React.FormEvent) {
     evento.preventDefault();
@@ -455,15 +535,21 @@ export default function PaginaCarteira() {
       <Cartao variante="destaque">
         <div className="grid gap-6 lg:grid-cols-5">
           <div className="min-w-0 space-y-4 lg:col-span-2">
-            <div className="flex items-center gap-2.5">
-              <QrCode className="h-5 w-5 text-amber-400" aria-hidden="true" />
-              <h2 className="font-[family-name:var(--font-display)] text-lg font-bold text-[#f6f1e9]">
-                Depositar via Pix
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <QrCode className="h-5 w-5 text-amber-400" aria-hidden="true" />
+                <h2 className="font-[family-name:var(--font-display)] text-lg font-bold text-[#f6f1e9]">
+                  Depositar via Pix
+                </h2>
+              </div>
+              <Badge variante="positivo" className="gap-1">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                Pix • Mercado Pago
+              </Badge>
             </div>
             <p className="text-xs leading-relaxed text-[#b5aa9c]">
-              Valor mínimo de R$ 5,00 e máximo de R$ 5.000,00. Assim que o Pix
-              for compensado, o saldo é creditado automaticamente.
+              Valor mínimo de R$ 20,00 e máximo de R$ 5.000,00. Processado via
+              Mercado Pago com crédito automático em segundos após a compensação.
             </p>
 
             <form onSubmit={lidarComDepositoPix} className="space-y-3">
@@ -472,7 +558,7 @@ export default function PaginaCarteira() {
                 rotulo="Valor do Depósito (BRL)"
                 prefixo="R$"
                 type="number"
-                min={5}
+                min={20}
                 max={5000}
                 step="0.01"
                 required
@@ -537,21 +623,57 @@ export default function PaginaCarteira() {
                       {ROTULOS_STATUS_DEPOSITO[depositoAtivo.status]}
                     </Badge>
                   </div>
+                  {depositoAtivo.expiraEm && depositoAtivo.status === 'PENDENTE' && (
+                    <p className="text-[11px] text-[#9e9386]">
+                      Válido até {formatarDataHora(depositoAtivo.expiraEm)}
+                    </p>
+                  )}
                   {depositoAtivo.pixCopiaECola && (
                     <>
                       <p className="break-all rounded-lg border border-[#2a231e] bg-[#14100d] p-2 font-mono text-[11px] text-[#c9beb0]">
                         {depositoAtivo.pixCopiaECola}
                       </p>
-                      <Botao
-                        variante="secundario"
-                        tamanho="sm"
-                        onClick={() => void copiarCodigoPix()}
-                      >
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        {copiadoPix
-                          ? 'Código Pix copiado!'
-                          : 'Copiar Pix Copia e Cola'}
-                      </Botao>
+                      <div className="flex flex-wrap gap-2">
+                        <Botao
+                          variante="secundario"
+                          tamanho="sm"
+                          onClick={() => void copiarCodigoPix()}
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          {copiadoPix
+                            ? 'Código Pix copiado!'
+                            : 'Copiar Pix Copia e Cola'}
+                        </Botao>
+                        {depositoAtivo.status === 'PENDENTE' && (
+                          <Botao
+                            variante="primario"
+                            tamanho="sm"
+                            carregando={verificandoPix}
+                            onClick={() => {
+                              tocarCliqueBotao();
+                              void verificarPagamentoAtivo(false);
+                            }}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Já paguei • Verificar
+                          </Botao>
+                        )}
+                        {depositoAtivo.ticketUrl && (
+                          <a
+                            href={depositoAtivo.ticketUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => tocarCliqueBotao()}
+                            className={classesBotao({
+                              variante: 'secundario',
+                              tamanho: 'sm',
+                            })}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            Abrir no Mercado Pago
+                          </a>
+                        )}
+                      </div>
                     </>
                   )}
                 </div>
@@ -604,7 +726,7 @@ export default function PaginaCarteira() {
             <div>
               <TituloCartao>Solicitar Saque Manual (Pix)</TituloCartao>
               <DescricaoCartao>
-                Valor mínimo de R$ 10,00. Nossa equipe analisa e transfere
+                Valor mínimo de R$ 30,00. Nossa equipe analisa e transfere
                 manualmente para a chave informada.
               </DescricaoCartao>
             </div>
@@ -616,7 +738,7 @@ export default function PaginaCarteira() {
               rotulo="Valor (BRL)"
               prefixo="R$"
               type="number"
-              min={10}
+              min={30}
               step="0.01"
               required
               value={valor}

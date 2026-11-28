@@ -4,9 +4,13 @@ import { obterUsuarioAutenticado } from '../intermediarios/autenticacao';
 import {
   obterConsultaValidada,
   obterCorpoValidado,
+  obterParametrosValidados,
 } from '../intermediarios/validarRequisicao';
 import { DepositoServico } from '../servicos/depositoServico';
-import { esquemaPaginacao } from './carteiraControlador';
+import {
+  esquemaPaginacao,
+  esquemaParametroIdUuid,
+} from './carteiraControlador';
 
 export const esquemaGerarDepositoPix = z.object({
   valor: z.coerce
@@ -32,12 +36,29 @@ export const esquemaWebhookAsaas = z.object({
     .optional(),
 });
 
+export const esquemaWebhookMercadoPago = z
+  .object({
+    id: z.union([z.string(), z.number()]).optional(),
+    type: z.string().optional(),
+    topic: z.string().optional(),
+    action: z.string().optional(),
+    data: z
+      .object({
+        id: z.union([z.string(), z.number()]).optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
+
 type CorpoGerarDeposito = z.infer<typeof esquemaGerarDepositoPix>;
 type FiltroDepositosQuery = z.infer<typeof esquemaFiltroDepositos>;
 type CorpoWebhookAsaas = z.infer<typeof esquemaWebhookAsaas>;
+type ParametroIdUuid = z.infer<typeof esquemaParametroIdUuid>;
+type CorpoWebhookMercadoPago = z.infer<typeof esquemaWebhookMercadoPago>;
 
 /**
- * Cria o controlador HTTP para depósitos Pix via Asaas e recepção de webhooks.
+ * Cria o controlador HTTP para depósitos Pix (Mercado Pago / Asaas) e recepção de webhooks.
  */
 export function criarDepositoControlador(depositoServico: DepositoServico) {
   return {
@@ -49,6 +70,19 @@ export function criarDepositoControlador(depositoServico: DepositoServico) {
       const dados = obterCorpoValidado<CorpoGerarDeposito>(resposta);
       const resultado = await depositoServico.gerarDepositoPix(usuarioId, dados);
       resposta.status(resultado.idempotente ? 200 : 201).json(resultado);
+    },
+
+    async verificarDepositoJogador(
+      _requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { usuarioId } = obterUsuarioAutenticado(resposta);
+      const { id } = obterParametrosValidados<ParametroIdUuid>(resposta);
+      const resultado = await depositoServico.verificarDepositoJogador(
+        usuarioId,
+        id,
+      );
+      resposta.status(200).json(resultado);
     },
 
     async listarDepositosJogador(
@@ -83,6 +117,37 @@ export function criarDepositoControlador(depositoServico: DepositoServico) {
         tokenRecebido,
         payload,
       );
+      resposta.status(200).json(resultado);
+    },
+
+    async receberWebhookMercadoPago(
+      requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const xSignature = requisicao.header('x-signature') ?? '';
+      const xRequestId = requisicao.header('x-request-id') ?? '';
+      const query = requisicao.query as Record<string, unknown>;
+      const dataIdQuery =
+        typeof query['data.id'] === 'string'
+          ? query['data.id']
+          : typeof query.id === 'string'
+            ? query.id
+            : '';
+      const tipoQuery =
+        typeof query.type === 'string'
+          ? query.type
+          : typeof query.topic === 'string'
+            ? query.topic
+            : '';
+      const payload = obterCorpoValidado<CorpoWebhookMercadoPago>(resposta);
+
+      const resultado = await depositoServico.processarWebhookMercadoPago({
+        xSignature,
+        xRequestId,
+        dataIdQuery,
+        tipoQuery,
+        payload,
+      });
       resposta.status(200).json(resultado);
     },
   };
