@@ -115,7 +115,7 @@ const ROTULOS_CHAVE_PIX: Record<TipoChavePix, string> = {
   ALEATORIA: 'Chave aleatória',
 };
 
-const ATALHOS_DEPOSITO = [20, 50, 100, 250];
+const ATALHOS_DEPOSITO = [10, 20, 50, 100, 250];
 
 export default function PaginaCarteira() {
   const { usuario, token, carregando, atualizarSaldoLocal } = useAutenticacao();
@@ -642,7 +642,7 @@ export default function PaginaCarteira() {
               </Badge>
             </div>
             <p className="text-xs leading-relaxed text-[#b5aa9c]">
-              Valor mínimo de R$ 20,00 e máximo de R$ 5.000,00 com crédito
+              Valor mínimo de R$ 10,00 e máximo de R$ 5.000,00 com crédito
               automático em segundos após a confirmação do pagamento.
             </p>
 
@@ -652,7 +652,7 @@ export default function PaginaCarteira() {
                 rotulo="Valor do Depósito (BRL)"
                 prefixo="R$"
                 type="number"
-                min={20}
+                min={10}
                 max={5000}
                 step="0.01"
                 required

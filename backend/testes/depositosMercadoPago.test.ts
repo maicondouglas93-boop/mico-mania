@@ -181,7 +181,7 @@ describe('Depósitos Pix via Mercado Pago, Webhook HMAC-SHA256 e Verificação A
         'Content-Type': 'application/json',
         Authorization: `Bearer ${tokenJogador}`,
       },
-      body: JSON.stringify({ valor: 19 }),
+      body: JSON.stringify({ valor: 9 }),
     });
     assert.equal(respAbaixoMinimo.status, 400);
 

@@ -20,7 +20,7 @@ import {
   extrairSlugCheckoutInfinitePay,
 } from './infinitePayCliente';
 
-export const VALOR_MINIMO_DEPOSITO_CENTAVOS = 2_000; // R$ 20,00
+export const VALOR_MINIMO_DEPOSITO_CENTAVOS = 1_000; // R$ 10,00
 export const VALOR_MAXIMO_DEPOSITO_CENTAVOS = 500_000; // R$ 5.000,00
 
 export interface DependenciasDepositoServico {

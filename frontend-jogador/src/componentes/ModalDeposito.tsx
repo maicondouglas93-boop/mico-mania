@@ -37,7 +37,7 @@ import {
   tocarVitoria,
 } from '@/utilitarios/somJogo';
 
-const ATALHOS_VALOR = [20, 50, 100, 250, 500] as const;
+const ATALHOS_VALOR = [10, 20, 50, 100, 250, 500] as const;
 
 export function ModalDeposito() {
   const idTitulo = useId();
@@ -85,7 +85,7 @@ export function ModalDeposito() {
     setErro(null);
     setCopiado(false);
 
-    if (valorInicial !== null && valorInicial >= 20 && valorInicial <= 5000) {
+    if (valorInicial !== null && valorInicial >= 10 && valorInicial <= 5000) {
       setValorDeposito(String(valorInicial));
     }
 
@@ -236,8 +236,8 @@ export function ModalDeposito() {
     if (!token) return;
 
     const valorNum = Number(valorDeposito.replace(',', '.'));
-    if (!Number.isFinite(valorNum) || valorNum < 20 || valorNum > 5000) {
-      setErro('Informe um valor válido entre R$ 20,00 e R$ 5.000,00.');
+    if (!Number.isFinite(valorNum) || valorNum < 10 || valorNum > 5000) {
+      setErro('Informe um valor válido entre R$ 10,00 e R$ 5.000,00.');
       return;
     }
 
@@ -302,7 +302,7 @@ export function ModalDeposito() {
 
   const valorNumerico = Number(valorDeposito.replace(',', '.'));
   const valorValido =
-    Number.isFinite(valorNumerico) && valorNumerico >= 20 && valorNumerico <= 5000;
+    Number.isFinite(valorNumerico) && valorNumerico >= 10 && valorNumerico <= 5000;
 
   return (
     <AnimatePresence>
@@ -737,7 +737,7 @@ export function ModalDeposito() {
                         id="modal-valor-deposito"
                         type="number"
                         inputMode="decimal"
-                        min={20}
+                        min={10}
                         max={5000}
                         step="1"
                         value={valorDeposito}
@@ -750,7 +750,7 @@ export function ModalDeposito() {
                       />
                     </div>
                     <p className="text-[11px] text-[#8EA399]">
-                      Mínimo R$ 20,00 • Máximo R$ 5.000,00
+                      Mínimo R$ 10,00 • Máximo R$ 5.000,00
                     </p>
                   </div>
 
