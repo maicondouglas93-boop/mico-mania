@@ -1,8 +1,8 @@
-import { Prisma, PrismaClient, RodadaJogo as RodadaPrisma } from '@prisma/client';
-import { ErroAplicacao } from '../intermediarios/tratadorErros';
+import { PrismaClient, RodadaJogo as RodadaPrisma } from '@prisma/client';
 import type { ResultadoAvaliacaoCacaNiquel } from '../utilitarios/cacaNiquel';
-import { deCentavos, formatarDecimalBrl, paraCentavos } from '../utilitarios/moeda';
+import { deCentavos, paraCentavos } from '../utilitarios/moeda';
 import { PaginacaoEntrada, ResultadoPaginado, ResumoSaldo } from './carteiraModelo';
+import { executarRodadaInstantaneaAtomicaPrisma } from './rodadaAtomicaPrisma';
 
 export interface RodadaCacaNiquelRegistro {
   id: string;
@@ -71,147 +71,62 @@ export function criarRepositorioCacaNiquelPrisma(
   prisma: PrismaClient,
 ): RepositorioCacaNiquel {
   return {
-    async executarGiro(comando) {
-      return prisma.$transaction(async (tx) => {
-        const rodadaExistente = await tx.rodadaJogo.findUnique({
-          where: { chaveIdempotencia: comando.chaveIdempotencia },
-        });
-
-        if (rodadaExistente) {
-          if (rodadaExistente.usuarioId !== comando.usuarioId) {
-            throw new ErroAplicacao(
-              'Chave de idempotência já utilizada por outro usuário.',
-              409,
-              'IDEMPOTENCIA_CONFLITO',
-            );
-          }
-
-          const usuarioAtual = await tx.usuario.findUnique({
-            where: { id: comando.usuarioId },
-            select: { saldoDisponivel: true, saldoBloqueado: true },
-          });
-
-          if (!usuarioAtual) {
-            throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
-          }
-
-          return {
-            rodada: mapearRodadaCacaNiquelPrisma(rodadaExistente),
-            saldo: {
-              saldoDisponivel: deCentavos(paraCentavos(usuarioAtual.saldoDisponivel)),
-              saldoBloqueado: deCentavos(paraCentavos(usuarioAtual.saldoBloqueado)),
-              moeda: 'BRL',
-            },
-            idempotente: true,
-          };
-        }
-
-        await tx.$queryRaw`SELECT id FROM usuarios WHERE id = ${comando.usuarioId} FOR UPDATE`;
-
-        const usuario = await tx.usuario.findUnique({
-          where: { id: comando.usuarioId },
-          select: { ativo: true, saldoDisponivel: true, saldoBloqueado: true },
-        });
-
-        if (!usuario) {
-          throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
-        }
-
-        if (!usuario.ativo) {
-          throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
-        }
-
-        const saldoInicialCentavos = paraCentavos(usuario.saldoDisponivel);
-        const saldoBloqueadoCentavos = paraCentavos(usuario.saldoBloqueado);
-
-        if (saldoInicialCentavos < comando.valorApostadoCentavos) {
-          throw new ErroAplicacao(
+    executarGiro(comando) {
+      return executarRodadaInstantaneaAtomicaPrisma<RodadaCacaNiquelRegistro>(
+        prisma,
+        {
+          usuarioId: comando.usuarioId,
+          tipoJogo: 'CACA_NIQUEL',
+          valorApostadoCentavos: comando.valorApostadoCentavos,
+          chaveIdempotencia: comando.chaveIdempotencia,
+          mensagemSaldoInsuficiente:
             'Saldo disponível insuficiente para girar.',
-            422,
-            'SALDO_INSUFICIENTE',
-          );
-        }
-
-        const avaliacao = comando.avaliarGiro();
-        const saldoAposDebito = saldoInicialCentavos - comando.valorApostadoCentavos;
-        const saldoFinalCentavos = saldoAposDebito + avaliacao.valorPremioCentavos;
-
-        await tx.usuario.update({
-          where: { id: comando.usuarioId },
-          data: {
-            saldoDisponivel: formatarDecimalBrl(saldoFinalCentavos),
-          },
-        });
-
-        const rodada = await tx.rodadaJogo.create({
-          data: {
-            usuarioId: comando.usuarioId,
-            tipoJogo: 'CACA_NIQUEL',
-            valorApostado: formatarDecimalBrl(avaliacao.valorApostadoCentavos),
-            multiplicadorAplicado: avaliacao.multiplicadorAplicado.toFixed(4),
-            valorPremio: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-            lucroLiquido: formatarDecimalBrl(avaliacao.lucroLiquidoCentavos),
-            rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual.toFixed(4),
-            margemCasaPercentual: avaliacao.margemCasaPercentual.toFixed(4),
-            entradaApostaJson: comando.entradaAposta as Prisma.InputJsonValue,
-            resultadoSorteioJson: {
-              ganhou: avaliacao.ganhou,
-              rolos: avaliacao.rolos,
-              combinacao: avaliacao.combinacao,
-              descricaoCombinacao: avaliacao.descricaoCombinacao,
-            } as Prisma.InputJsonValue,
-            chaveIdempotencia: comando.chaveIdempotencia,
-          },
-        });
-
-        await tx.lancamentoLedger.create({
-          data: {
-            usuarioId: comando.usuarioId,
-            tipo: 'APOSTA_DEBITADA',
-            valor: formatarDecimalBrl(-avaliacao.valorApostadoCentavos),
-            saldoAnterior: formatarDecimalBrl(saldoInicialCentavos),
-            saldoPosterior: formatarDecimalBrl(saldoAposDebito),
-            referenciaId: rodada.id,
-            chaveIdempotencia: `rodada:aposta:${rodada.id}`,
-            descricao: 'Débito de giro no Caça-Níquel Mico Mania 777',
-            metadados: {
-              rodadaId: rodada.id,
-              tipoJogo: 'CACA_NIQUEL',
-            },
-          },
-        });
-
-        if (avaliacao.valorPremioCentavos > 0) {
-          await tx.lancamentoLedger.create({
-            data: {
-              usuarioId: comando.usuarioId,
-              tipo: 'PREMIO_CREDITADO',
-              valor: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-              saldoAnterior: formatarDecimalBrl(saldoAposDebito),
-              saldoPosterior: formatarDecimalBrl(saldoFinalCentavos),
-              referenciaId: rodada.id,
-              chaveIdempotencia: `rodada:premio:${rodada.id}`,
-              descricao: `Prêmio Caça-Níquel (${avaliacao.descricaoCombinacao})`,
-              metadados: {
-                rodadaId: rodada.id,
+          avaliar() {
+            const avaliacao = comando.avaliarGiro();
+            return {
+              valorApostadoCentavos: avaliacao.valorApostadoCentavos,
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorPremioCentavos: avaliacao.valorPremioCentavos,
+              lucroLiquidoCentavos: avaliacao.lucroLiquidoCentavos,
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              entradaApostaJson: comando.entradaAposta,
+              resultadoSorteioJson: {
+                ganhou: avaliacao.ganhou,
+                rolos: avaliacao.rolos,
+                combinacao: avaliacao.combinacao,
+                descricaoCombinacao: avaliacao.descricaoCombinacao,
+              },
+              descricaoAposta: 'Débito de giro no Caça-Níquel Mico Mania 777',
+              metadadosApostaExtras: { tipoJogo: 'CACA_NIQUEL' },
+              descricaoPremio: `Prêmio Caça-Níquel (${avaliacao.descricaoCombinacao})`,
+              metadadosPremioExtras: {
                 rolos: avaliacao.rolos,
                 combinacao: avaliacao.combinacao,
                 multiplicadorAplicado: avaliacao.multiplicadorAplicado,
               },
-            },
-          });
-        }
-
-        return {
-          rodada: mapearRodadaCacaNiquelPrisma(rodada),
-          saldo: {
-            saldoDisponivel: deCentavos(saldoFinalCentavos),
-            saldoBloqueado: deCentavos(saldoBloqueadoCentavos),
-            moeda: 'BRL',
+            };
           },
-          idempotente: false,
-        };
-      });
+          mapearExistente: mapearRodadaCacaNiquelPrisma,
+          construirNova({ id, criadoEmIso, avaliacao }) {
+            return {
+              id,
+              usuarioId: comando.usuarioId,
+              tipoJogo: 'CACA_NIQUEL',
+              valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+              lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              entradaAposta: avaliacao.entradaApostaJson,
+              resultadoSorteio: avaliacao.resultadoSorteioJson,
+              chaveIdempotencia: comando.chaveIdempotencia,
+              criadoEm: criadoEmIso,
+            };
+          },
+        },
+      );
     },
 
     async listarHistoricoUsuario(usuarioId, paginacao) {

@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import type { RepositorioSessao } from '../modelos/sessaoModelo';
 import { PapelUsuarioSistema, RepositorioUsuario } from '../modelos/usuarioModelo';
+import type { CacheValidacaoAuth } from '../utilitarios/cacheRapido';
 import { UsuarioAutenticado, verificarTokenAcesso } from '../utilitarios/jwt';
 import { ErroAplicacao } from './tratadorErros';
 
@@ -12,6 +13,7 @@ export function criarAutenticacaoObrigatoria(
   jwtSecret: string,
   repositorioUsuario?: RepositorioUsuario,
   repositorioSessao?: RepositorioSessao,
+  cacheAuth?: CacheValidacaoAuth,
 ) {
   return async (
     requisicao: Request,
@@ -45,10 +47,35 @@ export function criarAutenticacaoObrigatoria(
 
     try {
       const usuario = verificarTokenAcesso(token, jwtSecret);
+      const sessaoId = usuario.sessaoId;
 
-      if (repositorioUsuario) {
-        const registro = await repositorioUsuario.buscarPorId(usuario.usuarioId);
-        if (!registro) {
+      const usuarioEmCache =
+        repositorioUsuario && cacheAuth
+          ? cacheAuth.obterUsuarioAtivo(usuario.usuarioId)
+          : undefined;
+      const sessaoEmCache =
+        repositorioSessao && sessaoId && cacheAuth
+          ? cacheAuth.obterSessaoValida(sessaoId)
+          : undefined;
+
+      const precisaBuscarUsuario = Boolean(
+        repositorioUsuario && usuarioEmCache !== true,
+      );
+      const precisaBuscarSessao = Boolean(
+        repositorioSessao && sessaoId && !sessaoEmCache,
+      );
+
+      const [registroUsuario, registroSessao] = await Promise.all([
+        precisaBuscarUsuario
+          ? repositorioUsuario!.buscarPorId(usuario.usuarioId)
+          : Promise.resolve(null),
+        precisaBuscarSessao
+          ? repositorioSessao!.buscarPorId(sessaoId!)
+          : Promise.resolve(null),
+      ]);
+
+      if (precisaBuscarUsuario) {
+        if (!registroUsuario) {
           proximo(
             new ErroAplicacao(
               'Token de autenticação inválido ou expirado.',
@@ -58,7 +85,8 @@ export function criarAutenticacaoObrigatoria(
           );
           return;
         }
-        if (!registro.ativo) {
+        if (!registroUsuario.ativo) {
+          cacheAuth?.invalidarUsuario(usuario.usuarioId);
           proximo(
             new ErroAplicacao(
               'Esta conta encontra-se bloqueada.',
@@ -68,25 +96,48 @@ export function criarAutenticacaoObrigatoria(
           );
           return;
         }
+        cacheAuth?.salvarUsuarioAtivo(usuario.usuarioId, true);
       }
 
       // Tokens vinculados a uma sessão deixam de valer assim que ela é encerrada (logout real).
-      if (repositorioSessao && usuario.sessaoId) {
-        const sessao = await repositorioSessao.buscarPorId(usuario.sessaoId);
-        if (
-          !sessao ||
-          sessao.revogadaEm ||
-          sessao.expiraEm.getTime() <= Date.now() ||
-          sessao.usuarioId !== usuario.usuarioId
-        ) {
-          proximo(
-            new ErroAplicacao(
-              'Sua sessão foi encerrada. Entre novamente.',
-              401,
-              'SESSAO_ENCERRADA',
-            ),
+      if (repositorioSessao && sessaoId) {
+        if (sessaoEmCache) {
+          if (
+            sessaoEmCache.expiraEmMs <= Date.now() ||
+            sessaoEmCache.usuarioId !== usuario.usuarioId
+          ) {
+            cacheAuth?.invalidarSessao(sessaoId);
+            proximo(
+              new ErroAplicacao(
+                'Sua sessão foi encerrada. Entre novamente.',
+                401,
+                'SESSAO_ENCERRADA',
+              ),
+            );
+            return;
+          }
+        } else {
+          if (
+            !registroSessao ||
+            registroSessao.revogadaEm ||
+            registroSessao.expiraEm.getTime() <= Date.now() ||
+            registroSessao.usuarioId !== usuario.usuarioId
+          ) {
+            cacheAuth?.invalidarSessao(sessaoId);
+            proximo(
+              new ErroAplicacao(
+                'Sua sessão foi encerrada. Entre novamente.',
+                401,
+                'SESSAO_ENCERRADA',
+              ),
+            );
+            return;
+          }
+          cacheAuth?.salvarSessaoValida(
+            sessaoId,
+            registroSessao.usuarioId,
+            registroSessao.expiraEm.getTime(),
           );
-          return;
         }
       }
 

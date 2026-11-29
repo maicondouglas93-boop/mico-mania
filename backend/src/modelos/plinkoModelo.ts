@@ -1,21 +1,20 @@
 import {
-  Prisma,
   PrismaClient,
   RodadaJogo as RodadaJogoPrisma,
 } from '@prisma/client';
-import { ErroAplicacao } from '../intermediarios/tratadorErros';
 import {
   LinhasPlinko,
   PassoPlinko,
   ResultadoAvaliacaoPlinko,
   RiscoPlinko,
 } from '../utilitarios/plinko';
-import { deCentavos, formatarDecimalBrl, paraCentavos } from '../utilitarios/moeda';
+import { deCentavos, paraCentavos } from '../utilitarios/moeda';
 import {
   PaginacaoEntrada,
   ResultadoPaginado,
   ResumoSaldo,
 } from './carteiraModelo';
+import { executarRodadaInstantaneaAtomicaPrisma } from './rodadaAtomicaPrisma';
 
 export interface EntradaApostaPlinko {
   linhas: LinhasPlinko;
@@ -118,163 +117,74 @@ export function criarRepositorioPlinkoPrisma(
   prisma: PrismaClient,
 ): RepositorioPlinko {
   return {
-    async executarRodada(comando) {
-      return prisma.$transaction(
-        async (tx) => {
-          const rodadaExistente = await tx.rodadaJogo.findUnique({
-            where: { chaveIdempotencia: comando.chaveIdempotencia },
-          });
-
-          if (rodadaExistente) {
-            if (
-              rodadaExistente.usuarioId !== comando.usuarioId ||
-              rodadaExistente.tipoJogo !== 'PLINKO'
-            ) {
-              throw new ErroAplicacao(
-                'Chave de idempotência já utilizada por outra operação.',
-                409,
-                'CONFLITO_IDEMPOTENCIA',
-              );
-            }
-
-            const usuarioExistente = await tx.usuario.findUnique({
-              where: { id: comando.usuarioId },
-            });
-
-            if (!usuarioExistente) {
-              throw new ErroAplicacao(
-                'Usuário não encontrado.',
-                404,
-                'USUARIO_NAO_ENCONTRADO',
-              );
-            }
-
+    executarRodada(comando) {
+      return executarRodadaInstantaneaAtomicaPrisma<RodadaPlinkoRegistro>(
+        prisma,
+        {
+          usuarioId: comando.usuarioId,
+          tipoJogo: 'PLINKO',
+          valorApostadoCentavos: comando.valorApostadoCentavos,
+          chaveIdempotencia: comando.chaveIdempotencia,
+          codigoConflitoIdempotencia: 'CONFLITO_IDEMPOTENCIA',
+          mensagemConflitoIdempotencia:
+            'Chave de idempotência já utilizada por outra operação.',
+          verificarTipoJogoNaIdempotencia: true,
+          mensagemSaldoInsuficiente:
+            'Saldo disponível insuficiente para realizar esta aposta.',
+          avaliar() {
+            const avaliacao = comando.avaliarRodada();
             return {
-              rodada: mapearRodadaPlinkoPrisma(rodadaExistente),
-              saldo: {
-                saldoDisponivel: deCentavos(
-                  paraCentavos(usuarioExistente.saldoDisponivel),
-                ),
-                saldoBloqueado: deCentavos(
-                  paraCentavos(usuarioExistente.saldoBloqueado),
-                ),
-                moeda: 'BRL',
-              },
-              idempotente: true,
-            };
-          }
-
-          const usuario = await tx.usuario.findUnique({
-            where: { id: comando.usuarioId },
-          });
-
-          if (!usuario) {
-            throw new ErroAplicacao(
-              'Usuário não encontrado.',
-              404,
-              'USUARIO_NAO_ENCONTRADO',
-            );
-          }
-
-          if (!usuario.ativo) {
-            throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
-          }
-
-          const saldoInicialCentavos = paraCentavos(usuario.saldoDisponivel);
-          const saldoBloqueadoCentavos = paraCentavos(usuario.saldoBloqueado);
-
-          if (saldoInicialCentavos < comando.valorApostadoCentavos) {
-            throw new ErroAplicacao(
-              'Saldo disponível insuficiente para realizar esta aposta.',
-              422,
-              'SALDO_INSUFICIENTE',
-            );
-          }
-
-          const avaliacao = comando.avaliarRodada();
-          const saldoAposDebito =
-            saldoInicialCentavos - comando.valorApostadoCentavos;
-          const saldoFinalCentavos =
-            saldoAposDebito + avaliacao.valorPremioCentavos;
-
-          await tx.usuario.update({
-            where: { id: comando.usuarioId },
-            data: {
-              saldoDisponivel: formatarDecimalBrl(saldoFinalCentavos),
-            },
-          });
-
-          const rodada = await tx.rodadaJogo.create({
-            data: {
-              usuarioId: comando.usuarioId,
-              tipoJogo: 'PLINKO',
-              valorApostado: formatarDecimalBrl(avaliacao.valorApostadoCentavos),
-              multiplicadorAplicado: avaliacao.multiplicadorAplicado.toFixed(4),
-              valorPremio: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-              lucroLiquido: formatarDecimalBrl(avaliacao.lucroLiquidoCentavos),
-              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual.toFixed(4),
-              margemCasaPercentual: avaliacao.margemCasaPercentual.toFixed(4),
-              entradaApostaJson: comando.entradaAposta as Prisma.InputJsonValue,
+              valorApostadoCentavos: avaliacao.valorApostadoCentavos,
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorPremioCentavos: avaliacao.valorPremioCentavos,
+              lucroLiquidoCentavos: avaliacao.lucroLiquidoCentavos,
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              entradaApostaJson: comando.entradaAposta,
               resultadoSorteioJson: {
                 ganhou: avaliacao.ganhou,
                 linhas: avaliacao.linhas,
                 risco: avaliacao.risco,
                 caminho: avaliacao.caminho,
                 indiceSlot: avaliacao.indiceSlot,
-              } as Prisma.InputJsonValue,
-              chaveIdempotencia: comando.chaveIdempotencia,
-            },
-          });
-
-          await tx.lancamentoLedger.create({
-            data: {
+              },
+              descricaoAposta: `Débito de aposta no Plinko Mico (${avaliacao.linhas} linhas, ${avaliacao.risco})`,
+              metadadosApostaExtras: { tipoJogo: 'PLINKO' },
+              descricaoPremio: `Prêmio do Plinko Mico (${avaliacao.multiplicadorAplicado.toFixed(2)}x no slot ${avaliacao.indiceSlot + 1})`,
+              metadadosPremioExtras: {
+                indiceSlot: avaliacao.indiceSlot,
+                multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              },
+            };
+          },
+          mapearExistente: mapearRodadaPlinkoPrisma,
+          construirNova({ id, criadoEmIso, avaliacao }) {
+            const resultado = avaliacao.resultadoSorteioJson as {
+              ganhou: boolean;
+              linhas: LinhasPlinko;
+              risco: RiscoPlinko;
+              caminho: PassoPlinko[];
+              indiceSlot: number;
+            };
+            return {
+              id,
               usuarioId: comando.usuarioId,
-              tipo: 'APOSTA_DEBITADA',
-              valor: formatarDecimalBrl(-avaliacao.valorApostadoCentavos),
-              saldoAnterior: formatarDecimalBrl(saldoInicialCentavos),
-              saldoPosterior: formatarDecimalBrl(saldoAposDebito),
-              referenciaId: rodada.id,
-              chaveIdempotencia: `rodada:aposta:${rodada.id}`,
-              descricao: `Débito de aposta no Plinko Mico (${avaliacao.linhas} linhas, ${avaliacao.risco})`,
-              metadados: {
-                rodadaId: rodada.id,
-                tipoJogo: 'PLINKO',
-              },
-            },
-          });
-
-          if (avaliacao.valorPremioCentavos > 0) {
-            await tx.lancamentoLedger.create({
-              data: {
-                usuarioId: comando.usuarioId,
-                tipo: 'PREMIO_CREDITADO',
-                valor: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-                saldoAnterior: formatarDecimalBrl(saldoAposDebito),
-                saldoPosterior: formatarDecimalBrl(saldoFinalCentavos),
-                referenciaId: rodada.id,
-                chaveIdempotencia: `rodada:premio:${rodada.id}`,
-                descricao: `Prêmio do Plinko Mico (${avaliacao.multiplicadorAplicado.toFixed(2)}x no slot ${avaliacao.indiceSlot + 1})`,
-                metadados: {
-                  rodadaId: rodada.id,
-                  indiceSlot: avaliacao.indiceSlot,
-                  multiplicadorAplicado: avaliacao.multiplicadorAplicado,
-                },
-              },
-            });
-          }
-
-          return {
-            rodada: mapearRodadaPlinkoPrisma(rodada),
-            saldo: {
-              saldoDisponivel: deCentavos(saldoFinalCentavos),
-              saldoBloqueado: deCentavos(saldoBloqueadoCentavos),
-              moeda: 'BRL',
-            },
-            idempotente: false,
-          };
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+              tipoJogo: 'PLINKO',
+              linhas: resultado.linhas,
+              risco: resultado.risco,
+              caminho: resultado.caminho,
+              indiceSlot: resultado.indiceSlot,
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+              valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+              lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+              ganhou: resultado.ganhou,
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              chaveIdempotencia: comando.chaveIdempotencia,
+              criadoEm: criadoEmIso,
+            };
+          },
         },
       );
     },

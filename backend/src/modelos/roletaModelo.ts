@@ -1,8 +1,8 @@
-import { Prisma, PrismaClient, RodadaJogo as RodadaPrisma } from '@prisma/client';
-import { ErroAplicacao } from '../intermediarios/tratadorErros';
-import { deCentavos, formatarDecimalBrl, paraCentavos } from '../utilitarios/moeda';
+import { PrismaClient, RodadaJogo as RodadaPrisma } from '@prisma/client';
+import { deCentavos, paraCentavos } from '../utilitarios/moeda';
 import type { ResultadoAvaliacaoRoleta } from '../utilitarios/roletaEuropeia';
 import { PaginacaoEntrada, ResultadoPaginado, ResumoSaldo } from './carteiraModelo';
+import { executarRodadaInstantaneaAtomicaPrisma } from './rodadaAtomicaPrisma';
 
 export type TipoApostaRoleta =
   | 'PLENO'
@@ -91,146 +91,61 @@ export function criarRepositorioRoletaPrisma(
   prisma: PrismaClient,
 ): RepositorioRoleta {
   return {
-    async executarRodada(comando) {
-      return prisma.$transaction(async (tx) => {
-        const rodadaExistente = await tx.rodadaJogo.findUnique({
-          where: { chaveIdempotencia: comando.chaveIdempotencia },
-        });
-
-        if (rodadaExistente) {
-          if (rodadaExistente.usuarioId !== comando.usuarioId) {
-            throw new ErroAplicacao(
-              'Chave de idempotência já utilizada por outro usuário.',
-              409,
-              'IDEMPOTENCIA_CONFLITO',
-            );
-          }
-
-          const usuarioAtual = await tx.usuario.findUnique({
-            where: { id: comando.usuarioId },
-            select: { saldoDisponivel: true, saldoBloqueado: true },
-          });
-
-          if (!usuarioAtual) {
-            throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
-          }
-
-          return {
-            rodada: mapearRodadaPrisma(rodadaExistente),
-            saldo: {
-              saldoDisponivel: deCentavos(paraCentavos(usuarioAtual.saldoDisponivel)),
-              saldoBloqueado: deCentavos(paraCentavos(usuarioAtual.saldoBloqueado)),
-              moeda: 'BRL',
-            },
-            idempotente: true,
-          };
-        }
-
-        await tx.$queryRaw`SELECT id FROM usuarios WHERE id = ${comando.usuarioId} FOR UPDATE`;
-
-        const usuario = await tx.usuario.findUnique({
-          where: { id: comando.usuarioId },
-          select: { ativo: true, saldoDisponivel: true, saldoBloqueado: true },
-        });
-
-        if (!usuario) {
-          throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
-        }
-
-        if (!usuario.ativo) {
-          throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
-        }
-
-        const saldoInicialCentavos = paraCentavos(usuario.saldoDisponivel);
-        const saldoBloqueadoCentavos = paraCentavos(usuario.saldoBloqueado);
-
-        if (saldoInicialCentavos < comando.valorApostadoCentavos) {
-          throw new ErroAplicacao(
+    executarRodada(comando) {
+      return executarRodadaInstantaneaAtomicaPrisma<RodadaRoletaRegistro>(
+        prisma,
+        {
+          usuarioId: comando.usuarioId,
+          tipoJogo: 'ROLETA_EUROPEIA',
+          valorApostadoCentavos: comando.valorApostadoCentavos,
+          chaveIdempotencia: comando.chaveIdempotencia,
+          mensagemSaldoInsuficiente:
             'Saldo disponível insuficiente para realizar esta aposta.',
-            422,
-            'SALDO_INSUFICIENTE',
-          );
-        }
-
-        const avaliacao = comando.avaliarRodada();
-        const saldoAposDebito = saldoInicialCentavos - comando.valorApostadoCentavos;
-        const saldoFinalCentavos = saldoAposDebito + avaliacao.valorPremioCentavos;
-
-        await tx.usuario.update({
-          where: { id: comando.usuarioId },
-          data: {
-            saldoDisponivel: formatarDecimalBrl(saldoFinalCentavos),
-          },
-        });
-
-        const rodada = await tx.rodadaJogo.create({
-          data: {
-            usuarioId: comando.usuarioId,
-            tipoJogo: 'ROLETA_EUROPEIA',
-            valorApostado: formatarDecimalBrl(avaliacao.valorApostadoCentavos),
-            multiplicadorAplicado: avaliacao.multiplicadorAplicado.toFixed(4),
-            valorPremio: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-            lucroLiquido: formatarDecimalBrl(avaliacao.lucroLiquidoCentavos),
-            rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual.toFixed(4),
-            margemCasaPercentual: avaliacao.margemCasaPercentual.toFixed(4),
-            entradaApostaJson: comando.entradaAposta as Prisma.InputJsonValue,
-            resultadoSorteioJson: {
-              ganhou: avaliacao.ganhou,
-              numeroSorteado: avaliacao.numeroSorteado,
-              corSorteada: avaliacao.corSorteada,
-            } as Prisma.InputJsonValue,
-            chaveIdempotencia: comando.chaveIdempotencia,
-          },
-        });
-
-        await tx.lancamentoLedger.create({
-          data: {
-            usuarioId: comando.usuarioId,
-            tipo: 'APOSTA_DEBITADA',
-            valor: formatarDecimalBrl(-avaliacao.valorApostadoCentavos),
-            saldoAnterior: formatarDecimalBrl(saldoInicialCentavos),
-            saldoPosterior: formatarDecimalBrl(saldoAposDebito),
-            referenciaId: rodada.id,
-            chaveIdempotencia: `rodada:aposta:${rodada.id}`,
-            descricao: 'Débito de aposta na Roleta Europeia',
-            metadados: {
-              rodadaId: rodada.id,
-              tipoJogo: 'ROLETA_EUROPEIA',
-            },
-          },
-        });
-
-        if (avaliacao.valorPremioCentavos > 0) {
-          await tx.lancamentoLedger.create({
-            data: {
-              usuarioId: comando.usuarioId,
-              tipo: 'PREMIO_CREDITADO',
-              valor: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-              saldoAnterior: formatarDecimalBrl(saldoAposDebito),
-              saldoPosterior: formatarDecimalBrl(saldoFinalCentavos),
-              referenciaId: rodada.id,
-              chaveIdempotencia: `rodada:premio:${rodada.id}`,
-              descricao: `Prêmio da Roleta Europeia (número ${avaliacao.numeroSorteado} - ${avaliacao.corSorteada})`,
-              metadados: {
-                rodadaId: rodada.id,
+          avaliar() {
+            const avaliacao = comando.avaliarRodada();
+            return {
+              valorApostadoCentavos: avaliacao.valorApostadoCentavos,
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorPremioCentavos: avaliacao.valorPremioCentavos,
+              lucroLiquidoCentavos: avaliacao.lucroLiquidoCentavos,
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              entradaApostaJson: comando.entradaAposta,
+              resultadoSorteioJson: {
+                ganhou: avaliacao.ganhou,
+                numeroSorteado: avaliacao.numeroSorteado,
+                corSorteada: avaliacao.corSorteada,
+              },
+              descricaoAposta: 'Débito de aposta na Roleta Europeia',
+              metadadosApostaExtras: { tipoJogo: 'ROLETA_EUROPEIA' },
+              descricaoPremio: `Prêmio da Roleta Europeia (número ${avaliacao.numeroSorteado} - ${avaliacao.corSorteada})`,
+              metadadosPremioExtras: {
                 numeroSorteado: avaliacao.numeroSorteado,
                 corSorteada: avaliacao.corSorteada,
                 multiplicadorAplicado: avaliacao.multiplicadorAplicado,
               },
-            },
-          });
-        }
-
-        return {
-          rodada: mapearRodadaPrisma(rodada),
-          saldo: {
-            saldoDisponivel: deCentavos(saldoFinalCentavos),
-            saldoBloqueado: deCentavos(saldoBloqueadoCentavos),
-            moeda: 'BRL',
+            };
           },
-          idempotente: false,
-        };
-      });
+          mapearExistente: mapearRodadaPrisma,
+          construirNova({ id, criadoEmIso, avaliacao }) {
+            return {
+              id,
+              usuarioId: comando.usuarioId,
+              tipoJogo: 'ROLETA_EUROPEIA',
+              valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+              lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              entradaAposta: avaliacao.entradaApostaJson,
+              resultadoSorteio: avaliacao.resultadoSorteioJson,
+              chaveIdempotencia: comando.chaveIdempotencia,
+              criadoEm: criadoEmIso,
+            };
+          },
+        },
+      );
     },
 
     async listarHistoricoUsuario(usuarioId, paginacao) {

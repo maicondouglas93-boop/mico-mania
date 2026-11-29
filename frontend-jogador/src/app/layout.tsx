@@ -72,11 +72,19 @@ export default function LayoutRaiz({
 }: {
   children: React.ReactNode;
 }) {
+  const apiDiretaUrl = process.env.NEXT_PUBLIC_API_DIRETA_URL?.trim() || '';
+
   return (
     <html
       lang="pt-BR"
       className={`dark ${fontePromptDisplay.variable} ${fontePrompt.variable} ${fonteMono.variable}`}
     >
+      {apiDiretaUrl ? (
+        <head>
+          <link rel="preconnect" href={apiDiretaUrl} crossOrigin="anonymous" />
+          <link rel="dns-prefetch" href={apiDiretaUrl} />
+        </head>
+      ) : null}
       <body className="flex min-h-screen flex-col overflow-x-clip bg-[#162229] text-white antialiased selection:bg-[#01DA7F] selection:text-[#090F1F] md:bg-[#090F1F]">
         <ProvedorMovimento>
           <ProvedorNotificacoes>

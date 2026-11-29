@@ -1,10 +1,8 @@
 import {
-  Prisma,
   PrismaClient,
   RodadaJogo as RodadaJogoPrisma,
 } from '@prisma/client';
-import { ErroAplicacao } from '../intermediarios/tratadorErros';
-import { deCentavos, formatarDecimalBrl, paraCentavos } from '../utilitarios/moeda';
+import { deCentavos, paraCentavos } from '../utilitarios/moeda';
 import {
   CorSegmentoRoda,
   ResultadoAvaliacaoRoda,
@@ -16,6 +14,7 @@ import {
   ResultadoPaginado,
   ResumoSaldo,
 } from './carteiraModelo';
+import { executarRodadaInstantaneaAtomicaPrisma } from './rodadaAtomicaPrisma';
 
 export interface EntradaApostaRoda {
   segmentos: SegmentosRoda;
@@ -118,163 +117,74 @@ export function criarRepositorioRodaPrisma(
   prisma: PrismaClient,
 ): RepositorioRoda {
   return {
-    async executarRodada(comando) {
-      return prisma.$transaction(
-        async (tx) => {
-          const rodadaExistente = await tx.rodadaJogo.findUnique({
-            where: { chaveIdempotencia: comando.chaveIdempotencia },
-          });
-
-          if (rodadaExistente) {
-            if (
-              rodadaExistente.usuarioId !== comando.usuarioId ||
-              rodadaExistente.tipoJogo !== 'RODA_MICO'
-            ) {
-              throw new ErroAplicacao(
-                'Chave de idempotência já utilizada por outra operação.',
-                409,
-                'CONFLITO_IDEMPOTENCIA',
-              );
-            }
-
-            const usuarioExistente = await tx.usuario.findUnique({
-              where: { id: comando.usuarioId },
-            });
-
-            if (!usuarioExistente) {
-              throw new ErroAplicacao(
-                'Usuário não encontrado.',
-                404,
-                'USUARIO_NAO_ENCONTRADO',
-              );
-            }
-
+    executarRodada(comando) {
+      return executarRodadaInstantaneaAtomicaPrisma<RodadaRodaRegistro>(
+        prisma,
+        {
+          usuarioId: comando.usuarioId,
+          tipoJogo: 'RODA_MICO',
+          valorApostadoCentavos: comando.valorApostadoCentavos,
+          chaveIdempotencia: comando.chaveIdempotencia,
+          codigoConflitoIdempotencia: 'CONFLITO_IDEMPOTENCIA',
+          mensagemConflitoIdempotencia:
+            'Chave de idempotência já utilizada por outra operação.',
+          verificarTipoJogoNaIdempotencia: true,
+          mensagemSaldoInsuficiente:
+            'Saldo disponível insuficiente para realizar esta aposta.',
+          avaliar() {
+            const avaliacao = comando.avaliarRodada();
             return {
-              rodada: mapearRodadaRodaPrisma(rodadaExistente),
-              saldo: {
-                saldoDisponivel: deCentavos(
-                  paraCentavos(usuarioExistente.saldoDisponivel),
-                ),
-                saldoBloqueado: deCentavos(
-                  paraCentavos(usuarioExistente.saldoBloqueado),
-                ),
-                moeda: 'BRL',
-              },
-              idempotente: true,
-            };
-          }
-
-          const usuario = await tx.usuario.findUnique({
-            where: { id: comando.usuarioId },
-          });
-
-          if (!usuario) {
-            throw new ErroAplicacao(
-              'Usuário não encontrado.',
-              404,
-              'USUARIO_NAO_ENCONTRADO',
-            );
-          }
-
-          if (!usuario.ativo) {
-            throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
-          }
-
-          const saldoInicialCentavos = paraCentavos(usuario.saldoDisponivel);
-          const saldoBloqueadoCentavos = paraCentavos(usuario.saldoBloqueado);
-
-          if (saldoInicialCentavos < comando.valorApostadoCentavos) {
-            throw new ErroAplicacao(
-              'Saldo disponível insuficiente para realizar esta aposta.',
-              422,
-              'SALDO_INSUFICIENTE',
-            );
-          }
-
-          const avaliacao = comando.avaliarRodada();
-          const saldoAposDebito =
-            saldoInicialCentavos - comando.valorApostadoCentavos;
-          const saldoFinalCentavos =
-            saldoAposDebito + avaliacao.valorPremioCentavos;
-
-          await tx.usuario.update({
-            where: { id: comando.usuarioId },
-            data: {
-              saldoDisponivel: formatarDecimalBrl(saldoFinalCentavos),
-            },
-          });
-
-          const rodada = await tx.rodadaJogo.create({
-            data: {
-              usuarioId: comando.usuarioId,
-              tipoJogo: 'RODA_MICO',
-              valorApostado: formatarDecimalBrl(avaliacao.valorApostadoCentavos),
-              multiplicadorAplicado: avaliacao.multiplicadorAplicado.toFixed(4),
-              valorPremio: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-              lucroLiquido: formatarDecimalBrl(avaliacao.lucroLiquidoCentavos),
-              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual.toFixed(4),
-              margemCasaPercentual: avaliacao.margemCasaPercentual.toFixed(4),
-              entradaApostaJson: comando.entradaAposta as Prisma.InputJsonValue,
+              valorApostadoCentavos: avaliacao.valorApostadoCentavos,
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorPremioCentavos: avaliacao.valorPremioCentavos,
+              lucroLiquidoCentavos: avaliacao.lucroLiquidoCentavos,
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              entradaApostaJson: comando.entradaAposta,
               resultadoSorteioJson: {
                 ganhou: avaliacao.ganhou,
                 segmentos: avaliacao.segmentos,
                 risco: avaliacao.risco,
                 indiceSegmento: avaliacao.indiceSegmento,
                 corSegmento: avaliacao.corSegmento,
-              } as Prisma.InputJsonValue,
-              chaveIdempotencia: comando.chaveIdempotencia,
-            },
-          });
-
-          await tx.lancamentoLedger.create({
-            data: {
+              },
+              descricaoAposta: `Débito de aposta na Roda do Mico (${avaliacao.segmentos} fatias, ${avaliacao.risco})`,
+              metadadosApostaExtras: { tipoJogo: 'RODA_MICO' },
+              descricaoPremio: `Prêmio da Roda do Mico (${avaliacao.multiplicadorAplicado.toFixed(2)}x na fatia ${avaliacao.indiceSegmento + 1})`,
+              metadadosPremioExtras: {
+                indiceSegmento: avaliacao.indiceSegmento,
+                multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              },
+            };
+          },
+          mapearExistente: mapearRodadaRodaPrisma,
+          construirNova({ id, criadoEmIso, avaliacao }) {
+            const resultado = avaliacao.resultadoSorteioJson as {
+              ganhou: boolean;
+              segmentos: SegmentosRoda;
+              risco: RiscoRoda;
+              indiceSegmento: number;
+              corSegmento: CorSegmentoRoda;
+            };
+            return {
+              id,
               usuarioId: comando.usuarioId,
-              tipo: 'APOSTA_DEBITADA',
-              valor: formatarDecimalBrl(-avaliacao.valorApostadoCentavos),
-              saldoAnterior: formatarDecimalBrl(saldoInicialCentavos),
-              saldoPosterior: formatarDecimalBrl(saldoAposDebito),
-              referenciaId: rodada.id,
-              chaveIdempotencia: `rodada:aposta:${rodada.id}`,
-              descricao: `Débito de aposta na Roda do Mico (${avaliacao.segmentos} fatias, ${avaliacao.risco})`,
-              metadados: {
-                rodadaId: rodada.id,
-                tipoJogo: 'RODA_MICO',
-              },
-            },
-          });
-
-          if (avaliacao.valorPremioCentavos > 0) {
-            await tx.lancamentoLedger.create({
-              data: {
-                usuarioId: comando.usuarioId,
-                tipo: 'PREMIO_CREDITADO',
-                valor: formatarDecimalBrl(avaliacao.valorPremioCentavos),
-                saldoAnterior: formatarDecimalBrl(saldoAposDebito),
-                saldoPosterior: formatarDecimalBrl(saldoFinalCentavos),
-                referenciaId: rodada.id,
-                chaveIdempotencia: `rodada:premio:${rodada.id}`,
-                descricao: `Prêmio da Roda do Mico (${avaliacao.multiplicadorAplicado.toFixed(2)}x na fatia ${avaliacao.indiceSegmento + 1})`,
-                metadados: {
-                  rodadaId: rodada.id,
-                  indiceSegmento: avaliacao.indiceSegmento,
-                  multiplicadorAplicado: avaliacao.multiplicadorAplicado,
-                },
-              },
-            });
-          }
-
-          return {
-            rodada: mapearRodadaRodaPrisma(rodada),
-            saldo: {
-              saldoDisponivel: deCentavos(saldoFinalCentavos),
-              saldoBloqueado: deCentavos(saldoBloqueadoCentavos),
-              moeda: 'BRL',
-            },
-            idempotente: false,
-          };
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+              tipoJogo: 'RODA_MICO',
+              segmentos: resultado.segmentos,
+              risco: resultado.risco,
+              indiceSegmento: resultado.indiceSegmento,
+              corSegmento: resultado.corSegmento,
+              multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+              valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+              valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+              lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+              ganhou: resultado.ganhou,
+              rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+              margemCasaPercentual: avaliacao.margemCasaPercentual,
+              chaveIdempotencia: comando.chaveIdempotencia,
+              criadoEm: criadoEmIso,
+            };
+          },
         },
       );
     },

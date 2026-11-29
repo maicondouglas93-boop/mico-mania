@@ -275,6 +275,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Contexto-App'],
+      maxAge: 86_400,
     }),
   );
   aplicativo.use(express.json({ limit: '50kb', strict: true }));

@@ -200,6 +200,9 @@ export default function PaginaRoletaEuropeia() {
     setErro(null);
     setMostrarCelebracao(false);
     setUltimaRodada(null);
+    setGirando(true);
+    iniciarGiroRoleta();
+    setRotacaoRoda((atual) => atual + 180);
 
     try {
       const resposta = await apostarRoleta(token, {
@@ -216,18 +219,14 @@ export default function PaginaRoletaEuropeia() {
       );
       const anguloDesejado = (360 - indiceAlvo * (360 / 37)) % 360;
 
-      setGirando(true);
-      iniciarGiroRoleta();
       setRotacaoRoda((atual) => {
         const modAtual = ((atual % 360) + 360) % 360;
         let delta = anguloDesejado - modAtual;
         if (delta <= 0) delta += 360;
-        return atual + 360 * 5 + delta;
+        return atual + 360 * 4 + delta;
       });
 
-      const momentosTick = [
-        120, 260, 420, 600, 810, 1050, 1320, 1630, 1980, 2380, 2800,
-      ];
+      const momentosTick = [90, 200, 340, 510, 710, 950, 1220, 1520];
       momentosTick.forEach((ms, idx) => {
         const tTick = setTimeout(() => {
           atualizarGiroRoleta(idx / momentosTick.length);
@@ -260,7 +259,7 @@ export default function PaginaRoletaEuropeia() {
         } else {
           tocarDerrotaSuave();
         }
-      }, 3250);
+      }, 1850);
 
       timersRef.current.push(timerFim);
     } catch (err) {

@@ -197,7 +197,7 @@ export default function PaginaDadoJusto() {
         } else {
           tocarDerrotaSuave();
         }
-      }, 720);
+      }, 260);
 
       timersRef.current.push(timerPouso);
     } catch (err) {

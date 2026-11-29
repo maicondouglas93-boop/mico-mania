@@ -291,7 +291,7 @@ export default function PaginaTigreDaSorte() {
       });
 
       const gradeFinal = resposta.rodada.resultadoSorteio.grade;
-      const atrasos = modoTurbo ? [140, 260, 390] : [360, 700, 1060];
+      const atrasos = modoTurbo ? [80, 150, 220] : [180, 360, 540];
 
       atrasos.forEach((atraso, colIdx) => {
         const timer = setTimeout(() => {

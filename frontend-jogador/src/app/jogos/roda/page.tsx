@@ -272,6 +272,9 @@ export default function PaginaRodaMico() {
     setIndiceDestaque(null);
     setMostrarCelebracao(false);
     tocarFicha();
+    setDuracaoGiroMs(500);
+    setRotacaoGraus((anterior) => anterior + 240);
+    iniciarGiroRoleta();
 
     try {
       const resposta = await apostarRoda(token, {
@@ -282,8 +285,8 @@ export default function PaginaRodaMico() {
       });
 
       const { rodada, saldo } = resposta;
-      const duracao = modoTurbo ? 900 : 2500;
-      const voltasExtras = modoTurbo ? 3 : 6;
+      const duracao = modoTurbo ? 650 : 1600;
+      const voltasExtras = modoTurbo ? 2 : 4;
       const anguloPorFatia = 360 / rodada.segmentos;
       const restoAlvo = (360 - ((rodada.indiceSegmento * anguloPorFatia) % 360)) % 360;
       const desvioSuave = (Math.random() - 0.5) * anguloPorFatia * 0.42;
@@ -294,8 +297,7 @@ export default function PaginaRodaMico() {
         return base + voltasExtras * 360 + restoAlvo + desvioSuave;
       });
 
-      iniciarGiroRoleta();
-      const totalTicks = modoTurbo ? 7 : 16;
+      const totalTicks = modoTurbo ? 5 : 11;
       for (let i = 1; i <= totalTicks; i += 1) {
         const atraso = Math.round(duracao * Math.pow(i / totalTicks, 1.45) * 0.92);
         const timerTick = setTimeout(() => {

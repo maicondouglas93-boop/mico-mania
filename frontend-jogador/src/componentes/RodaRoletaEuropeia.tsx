@@ -55,8 +55,8 @@ export function RodaRoletaEuropeia({
           style={{
             transform: `rotate(${rotacaoGraus}deg)`,
             transition: girando
-              ? 'transform 3.2s cubic-bezier(0.12, 0.85, 0.16, 1)'
-              : 'transform 0.5s ease-out',
+              ? 'transform 1.8s cubic-bezier(0.12, 0.85, 0.16, 1)'
+              : 'transform 0.4s ease-out',
           }}
         >
           <circle cx="160" cy="160" r="154" fill="#1b120e" stroke="#f59e0b" strokeWidth="2.5" />

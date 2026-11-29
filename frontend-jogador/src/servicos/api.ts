@@ -573,12 +573,17 @@ export async function sairSessao(): Promise<void> {
   await resposta.body?.cancel().catch(() => undefined);
 }
 
+const API_DIRETA_BASE = (process.env.NEXT_PUBLIC_API_DIRETA_URL ?? '')
+  .trim()
+  .replace(/\/$/, '');
+
 async function requisitar<T>(
   caminho: string,
   opcoes: {
     metodo?: string;
     token?: string | null;
     corpo?: unknown;
+    signal?: AbortSignal;
   } = {},
   jaTentouRenovar = false,
 ): Promise<T> {
@@ -593,13 +598,41 @@ async function requisitar<T>(
     cabecalhos.Authorization = `Bearer ${tokenEfetivo}`;
   }
 
-  const resposta = await fetch(caminho, {
+  const usarConexaoDireta =
+    Boolean(API_DIRETA_BASE) && caminho.startsWith('/api/jogos/');
+  const opcoesFetchComuns = {
     method: opcoes.metodo ?? 'GET',
     headers: cabecalhos,
-    credentials: 'same-origin',
     body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
-    cache: 'no-store',
-  });
+    cache: 'no-store' as const,
+    signal: opcoes.signal,
+  };
+
+  let resposta: Response;
+  if (usarConexaoDireta) {
+    try {
+      resposta = await fetch(`${API_DIRETA_BASE}${caminho}`, {
+        ...opcoesFetchComuns,
+        credentials: 'omit',
+      });
+    } catch (erroRede) {
+      if (
+        erroRede instanceof DOMException &&
+        erroRede.name === 'AbortError'
+      ) {
+        throw erroRede;
+      }
+      resposta = await fetch(caminho, {
+        ...opcoesFetchComuns,
+        credentials: 'same-origin',
+      });
+    }
+  } else {
+    resposta = await fetch(caminho, {
+      ...opcoesFetchComuns,
+      credentials: 'same-origin',
+    });
+  }
 
   if (
     resposta.status === 401 &&
@@ -1053,13 +1086,16 @@ export function obterRegrasCrash(): Promise<RegrasCrashFoguete> {
   return requisitar('/api/jogos/crash/regras');
 }
 
-export function obterPartidaAtivaCrash(token: string): Promise<{
+export function obterPartidaAtivaCrash(
+  token: string,
+  signal?: AbortSignal,
+): Promise<{
   partida: PartidaCrashPublica | null;
   rodada: RodadaCrashRegistro | null;
   saldo: ResumoSaldo;
   servidorAgoraIso: string;
 }> {
-  return requisitar('/api/jogos/crash/ativa', { token });
+  return requisitar('/api/jogos/crash/ativa', { token, signal });
 }
 
 export function iniciarCrash(

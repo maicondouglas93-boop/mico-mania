@@ -239,10 +239,10 @@ export default function PaginaCacaNiquel() {
           rolosFinais[0] === 'MOEDA');
 
       const atrasos = modoTurbo
-        ? [150, 290, 440]
+        ? [80, 150, 220]
         : teveParAlto
-          ? [380, 760, 1520]
-          : [360, 720, 1080];
+          ? [190, 380, 880]
+          : [180, 360, 540];
 
       atrasos.forEach((atraso, roloIdx) => {
         const timer = setTimeout(() => {

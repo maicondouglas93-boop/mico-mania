@@ -1,7 +1,9 @@
 import type { NextConfig } from 'next';
 
 function resolverOrigemApi(): string {
-  const urlBruta = process.env.NEXT_PUBLIC_API_URL?.trim();
+  const urlBruta =
+    process.env.NEXT_PUBLIC_API_URL?.trim() ||
+    process.env.API_INTERNA_URL?.trim();
   if (!urlBruta) return '';
   try {
     return new URL(urlBruta).origin;
@@ -33,6 +35,9 @@ const nextConfig: NextConfig = {
   // Gera servidor Node autocontido em .next/standalone (imagem Docker enxuta)
   output: 'standalone',
   poweredByHeader: false,
+  env: {
+    NEXT_PUBLIC_API_DIRETA_URL: origemApi,
+  },
   images: {
     remotePatterns: [
       {

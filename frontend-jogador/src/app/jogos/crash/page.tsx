@@ -123,6 +123,8 @@ export default function PaginaCrashFoguete() {
   const autoCashoutDisparadoRef = useRef<string | null>(null);
   const ultimoMarcoRef = useRef(-1);
   const rafRef = useRef<number | null>(null);
+  const sacandoRef = useRef(false);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   const taxaCrescimento = regras?.taxaCrescimentoPorSeg ?? 0.14;
   const apostaMinima = regras?.limitesAposta.minima ?? 1;
@@ -312,7 +314,8 @@ export default function PaginaCrashFoguete() {
         token &&
         partidaAtual.autoCashout !== null &&
         mult >= partidaAtual.autoCashout &&
-        autoCashoutDisparadoRef.current !== partidaAtual.id
+        autoCashoutDisparadoRef.current !== partidaAtual.id &&
+        !sacandoRef.current
       ) {
         autoCashoutDisparadoRef.current = partidaAtual.id;
         void obterPartidaAtivaCrash(token)
@@ -339,15 +342,31 @@ export default function PaginaCrashFoguete() {
     };
   }, [emVoo, partidaAtual, taxaCrescimento, token, atualizarSaldoLocal, processarEncerramento]);
 
-  // Polling de segurança a cada 350ms para detectar crash ou auto-cashout liquidado no servidor
+  // Polling sequencial controlado para detectar crash ou auto-cashout sem empilhar locks no servidor
   useEffect(() => {
     if (!emVoo || !token) return;
 
-    const timer = setInterval(() => {
-      void obterPartidaAtivaCrash(token)
+    let ativo = true;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const executarPoll = () => {
+      if (!ativo || sacandoRef.current) {
+        return;
+      }
+
+      pollAbortRef.current?.abort();
+      const controller = new AbortController();
+      pollAbortRef.current = controller;
+      const t0 = performance.now();
+
+      void obterPartidaAtivaCrash(token, controller.signal)
         .then((resp) => {
+          if (!ativo || controller.signal.aborted || sacandoRef.current) {
+            return;
+          }
+          const rtt = performance.now() - t0;
           diferencaRelogioRef.current =
-            Date.parse(resp.servidorAgoraIso) - Date.now();
+            Date.parse(resp.servidorAgoraIso) - (Date.now() - rtt / 2);
           atualizarSaldoLocal(resp.saldo);
           if (resp.partida && resp.partida.status !== 'EM_VOO') {
             processarEncerramento(
@@ -357,10 +376,25 @@ export default function PaginaCrashFoguete() {
             );
           }
         })
-        .catch(() => null);
-    }, 350);
+        .catch(() => null)
+        .finally(() => {
+          if (pollAbortRef.current === controller) {
+            pollAbortRef.current = null;
+          }
+          if (ativo && !sacandoRef.current) {
+            timerId = setTimeout(executarPoll, 750);
+          }
+        });
+    };
 
-    return () => clearInterval(timer);
+    timerId = setTimeout(executarPoll, 750);
+
+    return () => {
+      ativo = false;
+      if (timerId) clearTimeout(timerId);
+      pollAbortRef.current?.abort();
+      pollAbortRef.current = null;
+    };
   }, [emVoo, token, atualizarSaldoLocal, processarEncerramento]);
 
   async function lidarComIniciar(evento: React.FormEvent) {
@@ -386,14 +420,16 @@ export default function PaginaCrashFoguete() {
     setProcessando(true);
 
     try {
+      const t0 = performance.now();
       const resp = await iniciarCrash(token, {
         valorApostado: Number(valorApostado),
         autoCashout: autoCashoutNumerico,
         chaveIdempotencia: `crash-web-${crypto.randomUUID()}`,
       });
+      const rtt = performance.now() - t0;
       atualizarSaldoLocal(resp.saldo);
       diferencaRelogioRef.current =
-        Date.parse(resp.servidorAgoraIso) - Date.now();
+        Date.parse(resp.servidorAgoraIso) - (Date.now() - rtt / 2);
 
       if (resp.partida.status === 'EM_VOO') {
         tocarLancamentoFoguete();
@@ -423,10 +459,24 @@ export default function PaginaCrashFoguete() {
   }
 
   async function lidarComSacar() {
-    if (!token || !partidaAtual || partidaAtual.status !== 'EM_VOO' || processando) {
+    if (
+      !token ||
+      !partidaAtual ||
+      partidaAtual.status !== 'EM_VOO' ||
+      processando ||
+      sacandoRef.current
+    ) {
       return;
     }
 
+    sacandoRef.current = true;
+    pollAbortRef.current?.abort();
+    pollAbortRef.current = null;
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    pararMotorCrash();
     tocarCliqueBotao();
     setErro(null);
     setProcessando(true);
@@ -445,6 +495,7 @@ export default function PaginaCrashFoguete() {
         descricao: msg,
       });
     } finally {
+      sacandoRef.current = false;
       setProcessando(false);
     }
   }
@@ -678,12 +729,20 @@ export default function PaginaCrashFoguete() {
                   larguraTotal
                   carregando={processando}
                   disabled={multiplicadorVisual < 1.01}
+                  onPointerDown={(e) => {
+                    if (e.button === 0 && multiplicadorVisual >= 1.01) {
+                      e.preventDefault();
+                      void lidarComSacar();
+                    }
+                  }}
                   onClick={() => void lidarComSacar()}
                 >
                   <Coins className="h-4 w-4" aria-hidden="true" />
-                  {multiplicadorVisual < 1.01
-                    ? 'Decolando... (mín. 1,01×)'
-                    : `Retirar Agora • ${formatarBrl(retornoEstimadoEmVoo)} (${multiplicadorVisual.toFixed(2)}×)`}
+                  {processando
+                    ? `Parando em ${multiplicadorVisual.toFixed(2)}×...`
+                    : multiplicadorVisual < 1.01
+                      ? 'Decolando... (mín. 1,01×)'
+                      : `Retirar Agora • ${formatarBrl(retornoEstimadoEmVoo)} (${multiplicadorVisual.toFixed(2)}×)`}
                 </Botao>
               ) : (
                 <Botao

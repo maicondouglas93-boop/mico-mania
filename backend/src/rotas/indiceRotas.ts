@@ -42,6 +42,10 @@ import { criarSaudeServico, DependenciasSaudeServico } from '../servicos/saudeSe
 import { criarTorreMicoServico } from '../servicos/torreMicoServico';
 import { criarTigreDaSorteServico } from '../servicos/tigreDaSorteServico';
 import { SimboloCacaNiquel } from '../utilitarios/cacaNiquel';
+import {
+  criarCacheConfiguracaoJogos,
+  criarCacheValidacaoAuth,
+} from '../utilitarios/cacheRapido';
 import { GradeTigre } from '../utilitarios/tigreDaSorte';
 import { criarAdministracaoRotas } from './administracaoRotas';
 import { criarAutenticacaoRotas } from './autenticacaoRotas';
@@ -156,7 +160,7 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
 
   const limitadorJogos = criarLimitadorRequisicoes({
     janelaMs: 60_000,
-    maximoRequisicoes: limites.jogosPorMinuto ?? 120,
+    maximoRequisicoes: limites.jogosPorMinuto ?? 240,
     prefixoChave: 'jogos',
     desabilitado,
   });
@@ -175,8 +179,66 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     desabilitado,
   });
 
-  const repositorioSessao =
+  const cacheAuth = criarCacheValidacaoAuth();
+  const cacheConfig = criarCacheConfiguracaoJogos();
+
+  const repositorioSessaoBase =
     dependencias.repositorios.sessao ?? criarRepositorioSessaoMemoria();
+  const repositorioSessao: RepositorioSessao = {
+    ...repositorioSessaoBase,
+    async revogarSeAtiva(id, substituidaPorId) {
+      cacheAuth.invalidarSessao(id);
+      return repositorioSessaoBase.revogarSeAtiva(id, substituidaPorId);
+    },
+    async revogarTodasDoUsuario(usuarioId) {
+      cacheAuth.invalidarSessoesUsuario(usuarioId);
+      return repositorioSessaoBase.revogarTodasDoUsuario(usuarioId);
+    },
+  };
+
+  const repositorioAuditoriaBase = dependencias.repositorios.auditoria;
+  const repositorioAuditoria: RepositorioAuditoria = {
+    ...repositorioAuditoriaBase,
+    async atualizarStatusUsuario(usuarioId, ativo) {
+      const atualizado = await repositorioAuditoriaBase.atualizarStatusUsuario(
+        usuarioId,
+        ativo,
+      );
+      if (!ativo) {
+        cacheAuth.invalidarUsuario(usuarioId);
+      } else {
+        cacheAuth.salvarUsuarioAtivo(usuarioId, true);
+      }
+      return atualizado;
+    },
+    async listarConfiguracoesJogos(filtro) {
+      if (filtro.apenasAtivas === true) {
+        const chave = filtro.tipoJogo ?? '__TODAS__';
+        const emCache = cacheConfig.obter(chave);
+        if (emCache) {
+          return emCache;
+        }
+        const lista =
+          await repositorioAuditoriaBase.listarConfiguracoesJogos(filtro);
+        cacheConfig.salvar(chave, lista);
+        return lista;
+      }
+      return repositorioAuditoriaBase.listarConfiguracoesJogos(filtro);
+    },
+    async criarNovaVersaoConfiguracao(comando) {
+      const criada =
+        await repositorioAuditoriaBase.criarNovaVersaoConfiguracao(comando);
+      cacheConfig.invalidarTudo();
+      return criada;
+    },
+    async ativarVersaoConfiguracao(configuracaoId) {
+      const ativada =
+        await repositorioAuditoriaBase.ativarVersaoConfiguracao(configuracaoId);
+      cacheConfig.invalidarTudo();
+      return ativada;
+    },
+  };
+
   const repositorioRecuperacaoSenha =
     dependencias.repositorios.recuperacaoSenha ??
     criarRepositorioRecuperacaoSenhaMemoria();
@@ -185,6 +247,7 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     dependencias.jwtSecret,
     dependencias.repositorios.usuario,
     repositorioSessao,
+    cacheAuth,
   );
 
   const saudeServico = criarSaudeServico(dependencias.saude);
@@ -205,7 +268,7 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     repositorioSaque: dependencias.repositorios.saque,
   });
   const auditoriaServico = criarAuditoriaServico({
-    repositorioAuditoria: dependencias.repositorios.auditoria,
+    repositorioAuditoria,
     repositorioSessao,
   });
   const financeiroServico = dependencias.repositorios.financeiro
@@ -227,52 +290,52 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
   });
   const roletaServico = criarRoletaEuropeiaServico({
     repositorioRoleta: dependencias.repositorios.roleta,
-    repositorioAuditoria: dependencias.repositorios.auditoria,
+    repositorioAuditoria,
     sortearNumero: dependencias.sortearNumeroRoleta,
   });
   const dadoJustoServico = criarDadoJustoServico({
     repositorioDadoJusto: dependencias.repositorios.dadoJusto,
-    repositorioAuditoria: dependencias.repositorios.auditoria,
+    repositorioAuditoria,
     sortearNumero: dependencias.sortearNumeroDado,
   });
   const cacaNiquelServico = criarCacaNiquelServico({
     repositorioCacaNiquel: dependencias.repositorios.cacaNiquel,
-    repositorioAuditoria: dependencias.repositorios.auditoria,
+    repositorioAuditoria,
     sortearRolos: dependencias.sortearRolosCacaNiquel,
   });
   const tigreServico = criarTigreDaSorteServico({
     repositorioTigreDaSorte: dependencias.repositorios.tigreDaSorte,
-    repositorioAuditoria: dependencias.repositorios.auditoria,
+    repositorioAuditoria,
     sortearGrade: dependencias.sortearGradeTigre,
   });
   const campoMinadoServico = criarCampoMinadoServico({
     repositorioCampoMinado: dependencias.repositorios.campoMinado,
-    repositorioAuditoria: dependencias.repositorios.auditoria,
+    repositorioAuditoria,
     sortearMinas: dependencias.sortearMinasCampoMinado,
   });
   const crashServico = criarCrashFogueteServico({
     repositorioCrashFoguete: dependencias.repositorios.crashFoguete,
-    repositorioAuditoria: dependencias.repositorios.auditoria,
+    repositorioAuditoria,
     sortearPontoCrash: dependencias.sortearPontoCrash,
   });
   const plinkoServico = dependencias.repositorios.plinko
     ? criarPlinkoServico({
         repositorioPlinko: dependencias.repositorios.plinko,
-        repositorioAuditoria: dependencias.repositorios.auditoria,
+        repositorioAuditoria,
         sortearCaminho: dependencias.sortearCaminhoPlinko,
       })
     : null;
   const torreServico = dependencias.repositorios.torre
     ? criarTorreMicoServico({
         repositorioTorre: dependencias.repositorios.torre,
-        repositorioAuditoria: dependencias.repositorios.auditoria,
+        repositorioAuditoria,
         sortearArmadilhas: dependencias.sortearArmadilhasTorre,
       })
     : null;
   const rodaServico = dependencias.repositorios.roda
     ? criarRodaMicoServico({
         repositorioRoda: dependencias.repositorios.roda,
-        repositorioAuditoria: dependencias.repositorios.auditoria,
+        repositorioAuditoria,
         sortearSegmento: dependencias.sortearSegmentoRoda,
       })
     : null;
