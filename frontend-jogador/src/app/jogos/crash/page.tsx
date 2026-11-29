@@ -121,6 +121,8 @@ export default function PaginaCrashFoguete() {
 
   const diferencaRelogioRef = useRef(0);
   const autoCashoutDisparadoRef = useRef<string | null>(null);
+  const partidaEncerradaRef = useRef<string | null>(null);
+  const aguardandoValidacaoVisibilidadeRef = useRef(false);
   const ultimoMarcoRef = useRef(-1);
   const rafRef = useRef<number | null>(null);
   const sacandoRef = useRef(false);
@@ -146,6 +148,14 @@ export default function PaginaCrashFoguete() {
       rodada: RodadaCrashRegistro | null,
       servidorAgoraIso?: string,
     ) => {
+      partidaEncerradaRef.current = partida.id;
+      aguardandoValidacaoVisibilidadeRef.current = false;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      pararMotorCrash();
+
       if (servidorAgoraIso) {
         diferencaRelogioRef.current = Date.parse(servidorAgoraIso) - Date.now();
       }
@@ -163,7 +173,6 @@ export default function PaginaCrashFoguete() {
       }
 
       if (partida.status === 'CASHOUT') {
-        pararMotorCrash();
         const mult = partida.multiplicadorSaque ?? partida.multiplicadorServidorAtual;
         setMultiplicadorVisual(mult);
         const epico = mult >= 4;
@@ -227,6 +236,7 @@ export default function PaginaCrashFoguete() {
 
       if (respAtiva.partida) {
         if (respAtiva.partida.status === 'EM_VOO') {
+          partidaEncerradaRef.current = null;
           setPartidaAtual(respAtiva.partida);
           setMultiplicadorVisual(respAtiva.partida.multiplicadorServidorAtual);
         } else {
@@ -290,6 +300,18 @@ export default function PaginaCrashFoguete() {
     const inicioMs = Date.parse(partidaAtual.iniciadoEm);
 
     const atualizarQuadro = () => {
+      if (partidaEncerradaRef.current === partidaAtual.id) {
+        rafRef.current = null;
+        return;
+      }
+      if (
+        document.visibilityState !== 'visible' ||
+        aguardandoValidacaoVisibilidadeRef.current
+      ) {
+        rafRef.current = requestAnimationFrame(atualizarQuadro);
+        return;
+      }
+
       const agoraEstimado = Date.now() + diferencaRelogioRef.current;
       const decorridoSeg = Math.max(0, (agoraEstimado - inicioMs) / 1000);
       const mult = Math.min(
@@ -368,6 +390,14 @@ export default function PaginaCrashFoguete() {
           diferencaRelogioRef.current =
             Date.parse(resp.servidorAgoraIso) - (Date.now() - rtt / 2);
           atualizarSaldoLocal(resp.saldo);
+          if (
+            resp.partida?.status === 'EM_VOO' &&
+            aguardandoValidacaoVisibilidadeRef.current &&
+            document.visibilityState === 'visible'
+          ) {
+            setMultiplicadorVisual(resp.partida.multiplicadorServidorAtual);
+            aguardandoValidacaoVisibilidadeRef.current = false;
+          }
           if (resp.partida && resp.partida.status !== 'EM_VOO') {
             processarEncerramento(
               resp.partida,
@@ -382,15 +412,31 @@ export default function PaginaCrashFoguete() {
             pollAbortRef.current = null;
           }
           if (ativo && !sacandoRef.current) {
-            timerId = setTimeout(executarPoll, 750);
+            timerId = setTimeout(executarPoll, 250);
           }
         });
     };
 
-    timerId = setTimeout(executarPoll, 750);
+    const tratarVisibilidade = () => {
+      aguardandoValidacaoVisibilidadeRef.current = true;
+      if (document.visibilityState === 'visible') {
+        if (timerId) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+        executarPoll();
+      }
+    };
+
+    document.addEventListener('visibilitychange', tratarVisibilidade);
+    if (document.visibilityState !== 'visible') {
+      aguardandoValidacaoVisibilidadeRef.current = true;
+    }
+    timerId = setTimeout(executarPoll, 250);
 
     return () => {
       ativo = false;
+      document.removeEventListener('visibilitychange', tratarVisibilidade);
       if (timerId) clearTimeout(timerId);
       pollAbortRef.current?.abort();
       pollAbortRef.current = null;
@@ -416,6 +462,8 @@ export default function PaginaCrashFoguete() {
     setMostrarCelebracao(false);
     setUltimaRodada(null);
     autoCashoutDisparadoRef.current = null;
+    partidaEncerradaRef.current = null;
+    aguardandoValidacaoVisibilidadeRef.current = false;
     ultimoMarcoRef.current = -1;
     setProcessando(true);
 
