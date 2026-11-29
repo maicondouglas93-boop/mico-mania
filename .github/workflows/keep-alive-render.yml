@@ -1,0 +1,17 @@
+name: Keep Alive Backend Render
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    name: Ping /health no Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Consultar endpoint /health
+        run: |
+          resposta=$(curl -fsS --max-time 30 https://mico-mania-backend.onrender.com/health)
+          echo "Resposta /health: $resposta"

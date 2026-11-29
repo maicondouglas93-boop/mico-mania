@@ -283,6 +283,12 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
   );
   aplicativo.use(express.json({ limit: '50kb', strict: true }));
 
+  aplicativo.get('/health', (_requisicao, resposta) => {
+    resposta.status(200).json({
+      status: 'online',
+    });
+  });
+
   aplicativo.use(
     '/api',
     criarRotasApi({

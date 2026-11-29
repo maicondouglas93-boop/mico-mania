@@ -86,6 +86,14 @@ describe('Endpoint GET /api/saude e Segurança Base', () => {
     await encerrarServidorTeste(servidorConectado);
   });
 
+  it('deve responder 200 em GET /health com { status: "online" }', async () => {
+    const resposta = await fetch(`${urlBaseConectado}/health`);
+    const corpo = (await resposta.json()) as Record<string, unknown>;
+
+    assert.equal(resposta.status, 200);
+    assert.deepEqual(corpo, { status: 'online' });
+  });
+
   it('deve responder 200 em GET /api/saude com payload mínimo e cabeçalhos de segurança', async () => {
     const resposta = await fetch(`${urlBaseConectado}/api/saude`);
     const corpo = (await resposta.json()) as Record<string, unknown>;
