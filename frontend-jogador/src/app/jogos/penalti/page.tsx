@@ -1,7 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CheckCircle2,
@@ -78,11 +85,6 @@ interface ConfigAlvoVisual {
   indice: number;
   rotulo: string;
   curto: string;
-  // Posição relativa no palco do gol para bola e mergulho do goleiro
-  bolaX: number;
-  bolaY: number;
-  goleiroX: number;
-  goleiroY: number;
   goleiroRotate: number;
   posicaoGrid: string;
 }
@@ -92,21 +94,13 @@ const ALVOS_VISUAIS: readonly ConfigAlvoVisual[] = [
     indice: 0,
     rotulo: 'Canto Sup. Esquerdo',
     curto: 'Sup. Esq.',
-    bolaX: -102,
-    bolaY: -108,
-    goleiroX: -84,
-    goleiroY: -22,
-    goleiroRotate: -26,
+    goleiroRotate: -24,
     posicaoGrid: 'col-start-1 row-start-1',
   },
   {
     indice: 2,
     rotulo: 'Centro Alto',
     curto: 'Centro',
-    bolaX: 0,
-    bolaY: -112,
-    goleiroX: 0,
-    goleiroY: -28,
     goleiroRotate: 0,
     posicaoGrid: 'col-start-2 row-start-1',
   },
@@ -114,33 +108,21 @@ const ALVOS_VISUAIS: readonly ConfigAlvoVisual[] = [
     indice: 1,
     rotulo: 'Canto Sup. Direito',
     curto: 'Sup. Dir.',
-    bolaX: 102,
-    bolaY: -108,
-    goleiroX: 84,
-    goleiroY: -22,
-    goleiroRotate: 26,
+    goleiroRotate: 24,
     posicaoGrid: 'col-start-3 row-start-1',
   },
   {
     indice: 3,
     rotulo: 'Canto Inf. Esquerdo',
     curto: 'Inf. Esq.',
-    bolaX: -102,
-    bolaY: -54,
-    goleiroX: -84,
-    goleiroY: 8,
-    goleiroRotate: -36,
+    goleiroRotate: -32,
     posicaoGrid: 'col-start-1 row-start-2',
   },
   {
     indice: 4,
     rotulo: 'Canto Inf. Direito',
     curto: 'Inf. Dir.',
-    bolaX: 102,
-    bolaY: -54,
-    goleiroX: 84,
-    goleiroY: 8,
-    goleiroRotate: 36,
+    goleiroRotate: 32,
     posicaoGrid: 'col-start-3 row-start-2',
   },
 ];
@@ -180,6 +162,17 @@ export default function PaginaPenaltiMico() {
   const [erro, setErro] = useState<string | null>(null);
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const alvoRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const baseBolaRef = useRef<HTMLDivElement | null>(null);
+  const baseGoleiroRef = useRef<HTMLDivElement | null>(null);
+  const [deltaBola, setDeltaBola] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const [deltaGoleiro, setDeltaGoleiro] = useState<{
+    x: number;
+    y: number;
+    rotate: number;
+  } | null>(null);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -442,8 +435,6 @@ export default function PaginaPenaltiMico() {
   // Posição alvo da bola (em voo ou após resultado)
   const alvoBolaAtual =
     chuteEmVooAlvo ?? desfechoAnimado?.alvoChute ?? null;
-  const configBola =
-    alvoBolaAtual !== null ? MAPA_ALVOS.get(alvoBolaAtual) ?? null : null;
 
   // Posição do goleiro quando acaba de mergulhar
   const indiceMergulhoPrincipal =
@@ -452,10 +443,59 @@ export default function PaginaPenaltiMico() {
         ? desfechoAnimado.alvoChute
         : desfechoAnimado.defesas[0]!
       : null;
-  const configGoleiro =
-    indiceMergulhoPrincipal !== null
-      ? MAPA_ALVOS.get(indiceMergulhoPrincipal) ?? null
-      : null;
+
+  const medirDeltaAteAlvo = useCallback(
+    (origemEl: HTMLElement | null, alvoIndice: number | null) => {
+      const alvoEl = alvoIndice !== null ? alvoRefs.current[alvoIndice] : null;
+      if (!origemEl || !alvoEl) return null;
+      const rOrigem = origemEl.getBoundingClientRect();
+      const rAlvo = alvoEl.getBoundingClientRect();
+      return {
+        x: rAlvo.left + rAlvo.width / 2 - (rOrigem.left + rOrigem.width / 2),
+        y: rAlvo.top + rAlvo.height / 2 - (rOrigem.top + rOrigem.height / 2),
+      };
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    const atualizarDeltas = () => {
+      const novoDeltaBola = medirDeltaAteAlvo(baseBolaRef.current, alvoBolaAtual);
+      if (novoDeltaBola && desfechoAnimado?.tipo === 'DEFESA') {
+        setDeltaBola({ x: novoDeltaBola.x, y: novoDeltaBola.y + 8 });
+      } else {
+        setDeltaBola(novoDeltaBola);
+      }
+
+      const novoDeltaGoleiro = medirDeltaAteAlvo(
+        baseGoleiroRef.current,
+        indiceMergulhoPrincipal,
+      );
+      if (novoDeltaGoleiro && indiceMergulhoPrincipal !== null) {
+        const cfg = MAPA_ALVOS.get(indiceMergulhoPrincipal);
+        setDeltaGoleiro({
+          x: novoDeltaGoleiro.x,
+          y: novoDeltaGoleiro.y,
+          rotate: cfg?.goleiroRotate ?? 0,
+        });
+      } else {
+        setDeltaGoleiro(null);
+      }
+    };
+
+    atualizarDeltas();
+    if (alvoBolaAtual === null && indiceMergulhoPrincipal === null) return;
+
+    window.addEventListener('resize', atualizarDeltas);
+    return () => {
+      window.removeEventListener('resize', atualizarDeltas);
+    };
+  }, [
+    alvoBolaAtual,
+    indiceMergulhoPrincipal,
+    desfechoAnimado?.tipo,
+    medirDeltaAteAlvo,
+  ]);
 
   const conteudoAuxiliar = (
     <div className="space-y-4">
@@ -713,7 +753,7 @@ export default function PaginaPenaltiMico() {
                 </div>
 
                 {/* Estrutura do Gol (Traves + Rede + 5 Alvos + Goleiro) */}
-                <div className="relative mx-auto max-w-[420px] rounded-t-2xl border-4 border-b-0 border-white/85 bg-[#06121A]/75 p-2.5 shadow-[inset_0_0_24px_rgba(1,218,127,0.12)] sm:p-3.5">
+                <div className="relative mx-auto max-w-[420px] overflow-visible rounded-t-2xl border-4 border-b-0 border-white/85 bg-[#06121A]/75 p-2.5 shadow-[inset_0_0_24px_rgba(1,218,127,0.12)] sm:p-3.5">
                   {/* Textura de rede sutil */}
                   <div
                     aria-hidden="true"
@@ -748,6 +788,9 @@ export default function PaginaPenaltiMico() {
                       return (
                         <button
                           key={alvoCfg.indice}
+                          ref={(el) => {
+                            alvoRefs.current[alvoCfg.indice] = el;
+                          }}
                           type="button"
                           disabled={!clicavel}
                           onClick={() => void lidarComChute(alvoCfg.indice)}
@@ -788,15 +831,18 @@ export default function PaginaPenaltiMico() {
                     })}
 
                     {/* Goleiro Mico central (linha 2, coluna 2) */}
-                    <div className="col-start-2 row-start-2 flex items-end justify-center">
+                    <div
+                      ref={baseGoleiroRef}
+                      className="col-start-2 row-start-2 flex items-center justify-center"
+                    >
                       <motion.div
                         animate={
-                          configGoleiro
+                          deltaGoleiro
                             ? {
-                                x: configGoleiro.goleiroX,
-                                y: configGoleiro.goleiroY,
-                                rotate: configGoleiro.goleiroRotate,
-                                scale: 1.08,
+                                x: deltaGoleiro.x,
+                                y: deltaGoleiro.y,
+                                rotate: deltaGoleiro.rotate,
+                                scale: 1.06,
                               }
                             : {
                                 x: 0,
@@ -806,11 +852,11 @@ export default function PaginaPenaltiMico() {
                               }
                         }
                         transition={
-                          configGoleiro
-                            ? { type: 'spring', stiffness: 320, damping: 20 }
+                          deltaGoleiro
+                            ? { type: 'spring', stiffness: 320, damping: 22 }
                             : { duration: 1.4, repeat: emPartida ? Infinity : 0 }
                         }
-                        className="pointer-events-none flex flex-col items-center"
+                        className="pointer-events-none relative z-20 flex flex-col items-center"
                       >
                         <div
                           className={cn(
@@ -825,9 +871,11 @@ export default function PaginaPenaltiMico() {
                         >
                           <span aria-hidden="true">🧤</span>
                         </div>
-                        <span className="mt-0.5 rounded bg-[#090F1F]/80 px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-[#D5F108]">
-                          Goleiro
-                        </span>
+                        {!deltaGoleiro && (
+                          <span className="mt-0.5 rounded bg-[#090F1F]/80 px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-[#D5F108]">
+                            Goleiro
+                          </span>
+                        )}
                       </motion.div>
                     </div>
                   </div>
@@ -841,33 +889,38 @@ export default function PaginaPenaltiMico() {
                     className="h-2 w-4 rounded-full bg-white/60"
                   />
 
-                  {/* Bola de Futebol Animada */}
-                  <motion.div
+                  {/* Base estacionária da Bola de Futebol Animada */}
+                  <div
+                    ref={baseBolaRef}
                     aria-hidden="true"
-                    animate={
-                      configBola
-                        ? {
-                            x: configBola.bolaX,
-                            y: configBola.bolaY,
-                            scale: 0.68,
-                            rotate: 360,
-                          }
-                        : {
-                            x: 0,
-                            y: 0,
-                            scale: 1,
-                            rotate: 0,
-                          }
-                    }
-                    transition={{
-                      type: 'spring',
-                      stiffness: 290,
-                      damping: 20,
-                    }}
-                    className="pointer-events-none absolute bottom-1.5 z-20 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#D5F108] bg-[#090F1F] text-xl shadow-[0_0_20px_rgba(1,218,127,0.45)]"
+                    className="pointer-events-none absolute bottom-1.5 left-1/2 z-30 flex h-10 w-10 -translate-x-1/2 items-center justify-center"
                   >
-                    ⚽
-                  </motion.div>
+                    <motion.div
+                      animate={
+                        deltaBola
+                          ? {
+                              x: deltaBola.x,
+                              y: deltaBola.y,
+                              scale: 0.72,
+                              rotate: 360,
+                            }
+                          : {
+                              x: 0,
+                              y: 0,
+                              scale: 1,
+                              rotate: 0,
+                            }
+                      }
+                      transition={{
+                        type: 'spring',
+                        stiffness: 300,
+                        damping: 22,
+                      }}
+                      className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#D5F108] bg-[#090F1F] text-xl shadow-[0_0_20px_rgba(1,218,127,0.45)]"
+                    >
+                      ⚽
+                    </motion.div>
+                  </div>
 
                   {/* Banner flutuante instantâneo de Gol / Defesa */}
                   <AnimatePresence>
