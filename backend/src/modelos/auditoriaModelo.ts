@@ -13,6 +13,10 @@ import {
 } from './carteiraModelo';
 import { StatusSaqueSistema, TipoChavePixSistema } from './saqueModelo';
 import {
+  ProvedorDepositoSistema,
+  StatusDepositoSistema,
+} from './depositoModelo';
+import {
   normalizarPreferenciasAudio,
   PapelUsuarioSistema,
   paraUsuarioPublico,
@@ -161,6 +165,86 @@ export interface ResumoAuditoriaPlataforma {
   estatisticasJogos: EstatisticasJogoAuditoria[];
 }
 
+export interface DetalhesRodadaAdmin {
+  rodada: RodadaJogoAdminRegistro & {
+    entradaAposta: unknown;
+    resultadoSorteio: unknown;
+    chaveIdempotencia: string;
+  };
+  lancamentosRelacionados: LancamentoLedgerRegistro[];
+}
+
+export interface DetalhesLancamentoAdmin {
+  lancamento: LancamentoLedgerRegistro;
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+  };
+  relacionados: LancamentoLedgerRegistro[];
+}
+
+export interface DetalhesSaqueAdmin {
+  saque: {
+    id: string;
+    usuarioId: string;
+    valor: number;
+    tipoChavePix: TipoChavePixSistema;
+    chavePix: string;
+    nomeTitular: string;
+    cpfTitular: string | null;
+    status: StatusSaqueSistema;
+    avaliadoPorId: string | null;
+    avaliadoEm: string | null;
+    pagoEm: string | null;
+    identificadorPix: string | null;
+    comprovanteUrl: string | null;
+    observacaoAdmin: string | null;
+    motivoRejeicao: string | null;
+    criadoEm: string;
+    atualizadoEm: string;
+  };
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+    cpf: string | null;
+  };
+  avaliadoPor: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+  } | null;
+  lancamentosRelacionados: LancamentoLedgerRegistro[];
+}
+
+export interface DetalhesDepositoAdmin {
+  deposito: {
+    id: string;
+    usuarioId: string;
+    provedor: ProvedorDepositoSistema;
+    provedorPagamentoId: string;
+    asaasCobrancaId: string;
+    asaasClienteId: string;
+    valor: number;
+    status: StatusDepositoSistema;
+    ticketUrl: string | null;
+    expiraEm: string | null;
+    confirmadoEm: string | null;
+    chaveIdempotencia: string;
+    metadadosWebhook: unknown;
+    criadoEm: string;
+    atualizadoEm: string;
+  };
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+    cpf: string | null;
+  };
+  lancamentosRelacionados: LancamentoLedgerRegistro[];
+}
+
 export interface RepositorioAuditoria {
   obterResumoPlataforma(): Promise<ResumoAuditoriaPlataforma>;
   listarLedgerGlobal(
@@ -170,6 +254,14 @@ export interface RepositorioAuditoria {
     filtro: FiltroUsuariosAdmin,
   ): Promise<ResultadoPaginado<UsuarioPublico>>;
   obterDetalhesUsuario(usuarioId: string): Promise<DetalhesUsuarioAdmin | null>;
+  obterDetalhesRodada?(rodadaId: string): Promise<DetalhesRodadaAdmin | null>;
+  obterDetalhesLancamento?(
+    lancamentoId: string,
+  ): Promise<DetalhesLancamentoAdmin | null>;
+  obterDetalhesSaque?(saqueId: string): Promise<DetalhesSaqueAdmin | null>;
+  obterDetalhesDeposito?(
+    depositoId: string,
+  ): Promise<DetalhesDepositoAdmin | null>;
   atualizarStatusUsuario(
     usuarioId: string,
     ativo: boolean,
@@ -667,6 +759,175 @@ export function criarRepositorioAuditoriaPrisma(
 
         return mapearConfiguracaoPrisma(atualizada);
       });
+    },
+
+    async obterDetalhesRodada(rodadaId) {
+      const registro = await prisma.rodadaJogo.findUnique({
+        where: { id: rodadaId },
+        include: {
+          usuario: { select: { nomeCompleto: true, email: true } },
+        },
+      });
+      if (!registro) return null;
+
+      const lancamentos = await prisma.lancamentoLedger.findMany({
+        where: {
+          usuarioId: registro.usuarioId,
+          OR: [
+            { referenciaId: registro.id },
+            { referenciaId: registro.chaveIdempotencia },
+          ],
+        },
+        orderBy: { criadoEm: 'asc' },
+      });
+
+      return {
+        rodada: {
+          id: registro.id,
+          usuarioId: registro.usuarioId,
+          nomeUsuario: registro.usuario.nomeCompleto,
+          emailUsuario: registro.usuario.email,
+          tipoJogo: registro.tipoJogo,
+          valorApostado: deCentavos(paraCentavos(registro.valorApostado)),
+          multiplicadorAplicado: Number(
+            registro.multiplicadorAplicado.toString(),
+          ),
+          valorPremio: deCentavos(paraCentavos(registro.valorPremio)),
+          lucroLiquido: deCentavos(paraCentavos(registro.lucroLiquido)),
+          rtpTeoricoPercentual: Number(
+            registro.rtpTeoricoPercentual.toString(),
+          ),
+          margemCasaPercentual: Number(
+            registro.margemCasaPercentual.toString(),
+          ),
+          entradaAposta: registro.entradaApostaJson,
+          resultadoSorteio: registro.resultadoSorteioJson,
+          chaveIdempotencia: registro.chaveIdempotencia,
+          criadoEm: registro.criadoEm.toISOString(),
+        },
+        lancamentosRelacionados: lancamentos.map(mapearLancamentoLedger),
+      };
+    },
+
+    async obterDetalhesLancamento(lancamentoId) {
+      const registro = await prisma.lancamentoLedger.findUnique({
+        where: { id: lancamentoId },
+        include: {
+          usuario: { select: { id: true, nomeCompleto: true, email: true } },
+        },
+      });
+      if (!registro) return null;
+
+      const relacionados = registro.referenciaId
+        ? await prisma.lancamentoLedger.findMany({
+            where: {
+              referenciaId: registro.referenciaId,
+              id: { not: registro.id },
+            },
+            orderBy: { criadoEm: 'asc' },
+          })
+        : [];
+
+      return {
+        lancamento: mapearLancamentoLedger(registro),
+        usuario: registro.usuario,
+        relacionados: relacionados.map(mapearLancamentoLedger),
+      };
+    },
+
+    async obterDetalhesSaque(saqueId) {
+      const registro = await prisma.solicitacaoSaque.findUnique({
+        where: { id: saqueId },
+        include: {
+          usuario: {
+            select: { id: true, nomeCompleto: true, email: true, cpf: true },
+          },
+          avaliadoPor: {
+            select: { id: true, nomeCompleto: true, email: true },
+          },
+        },
+      });
+      if (!registro) return null;
+
+      const lancamentos = await prisma.lancamentoLedger.findMany({
+        where: { referenciaId: registro.id },
+        orderBy: { criadoEm: 'asc' },
+      });
+
+      return {
+        saque: {
+          id: registro.id,
+          usuarioId: registro.usuarioId,
+          valor: deCentavos(paraCentavos(registro.valor)),
+          tipoChavePix: registro.tipoChavePix,
+          chavePix: registro.chavePix,
+          nomeTitular: registro.nomeTitular,
+          cpfTitular: registro.cpfTitular,
+          status: registro.status,
+          avaliadoPorId: registro.avaliadoPorId,
+          avaliadoEm: registro.avaliadoEm
+            ? registro.avaliadoEm.toISOString()
+            : null,
+          pagoEm: registro.pagoEm ? registro.pagoEm.toISOString() : null,
+          identificadorPix: registro.identificadorPix,
+          comprovanteUrl: registro.comprovanteUrl,
+          observacaoAdmin: registro.observacaoAdmin,
+          motivoRejeicao: registro.motivoRejeicao,
+          criadoEm: registro.criadoEm.toISOString(),
+          atualizadoEm: registro.atualizadoEm.toISOString(),
+        },
+        usuario: registro.usuario,
+        avaliadoPor: registro.avaliadoPor,
+        lancamentosRelacionados: lancamentos.map(mapearLancamentoLedger),
+      };
+    },
+
+    async obterDetalhesDeposito(depositoId) {
+      const registro = await prisma.depositoPix.findUnique({
+        where: { id: depositoId },
+        include: {
+          usuario: {
+            select: { id: true, nomeCompleto: true, email: true, cpf: true },
+          },
+        },
+      });
+      if (!registro) return null;
+
+      const lancamentos = await prisma.lancamentoLedger.findMany({
+        where: { referenciaId: registro.id },
+        orderBy: { criadoEm: 'asc' },
+      });
+
+      const provedor: ProvedorDepositoSistema =
+        registro.provedor === 'MERCADOPAGO'
+          ? 'MERCADOPAGO'
+          : registro.provedor === 'INFINITEPAY'
+            ? 'INFINITEPAY'
+            : 'ASAAS';
+
+      return {
+        deposito: {
+          id: registro.id,
+          usuarioId: registro.usuarioId,
+          provedor,
+          provedorPagamentoId: registro.asaasCobrancaId,
+          asaasCobrancaId: registro.asaasCobrancaId,
+          asaasClienteId: registro.asaasClienteId,
+          valor: deCentavos(paraCentavos(registro.valor)),
+          status: registro.status,
+          ticketUrl: registro.ticketUrl,
+          expiraEm: registro.expiraEm ? registro.expiraEm.toISOString() : null,
+          confirmadoEm: registro.confirmadoEm
+            ? registro.confirmadoEm.toISOString()
+            : null,
+          chaveIdempotencia: registro.chaveIdempotencia,
+          metadadosWebhook: registro.metadadosWebhook,
+          criadoEm: registro.criadoEm.toISOString(),
+          atualizadoEm: registro.atualizadoEm.toISOString(),
+        },
+        usuario: registro.usuario,
+        lancamentosRelacionados: lancamentos.map(mapearLancamentoLedger),
+      };
     },
   };
 }

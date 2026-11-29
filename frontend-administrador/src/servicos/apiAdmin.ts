@@ -79,6 +79,7 @@ export interface LancamentoLedger {
   referenciaId: string | null;
   chaveIdempotencia: string;
   descricao: string;
+  metadados?: unknown;
   criadoEm: string;
 }
 
@@ -896,4 +897,105 @@ export function excluirLancamentoCaixaAdmin(
       token,
     },
   );
+}
+
+export interface DetalhesRodadaAdmin {
+  rodada: RodadaJogoAdmin & {
+    entradaAposta: unknown;
+    resultadoSorteio: unknown;
+    chaveIdempotencia: string;
+  };
+  lancamentosRelacionados: LancamentoLedger[];
+}
+
+export interface DetalhesLancamentoAdmin {
+  lancamento: LancamentoLedger;
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+  };
+  relacionados: LancamentoLedger[];
+}
+
+export interface DetalhesSaqueAdmin {
+  saque: SolicitacaoSaque;
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+    cpf: string | null;
+  };
+  avaliadoPor: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+  } | null;
+  lancamentosRelacionados: LancamentoLedger[];
+}
+
+export interface DetalhesDepositoAdmin {
+  deposito: DepositoPixAdmin & {
+    ticketUrl?: string | null;
+    expiraEm: string | null;
+    chaveIdempotencia: string;
+    metadadosWebhook: unknown;
+    atualizadoEm: string;
+  };
+  usuario: {
+    id: string;
+    nomeCompleto: string;
+    email: string;
+    cpf: string | null;
+  };
+  lancamentosRelacionados: LancamentoLedger[];
+}
+
+export function obterDetalhesRodadaAdmin(
+  token: string,
+  rodadaId: string,
+): Promise<DetalhesRodadaAdmin> {
+  return requisitarAdmin(
+    `/api/administracao/rodadas/${encodeURIComponent(rodadaId)}`,
+    { token },
+  );
+}
+
+export function obterDetalhesLancamentoAdmin(
+  token: string,
+  lancamentoId: string,
+): Promise<DetalhesLancamentoAdmin> {
+  return requisitarAdmin(
+    `/api/administracao/ledger/${encodeURIComponent(lancamentoId)}`,
+    { token },
+  );
+}
+
+export function obterDetalhesSaqueAdmin(
+  token: string,
+  saqueId: string,
+): Promise<DetalhesSaqueAdmin> {
+  return requisitarAdmin(
+    `/api/administracao/saques/${encodeURIComponent(saqueId)}`,
+    { token },
+  );
+}
+
+export function obterDetalhesDepositoAdmin(
+  token: string,
+  depositoId: string,
+): Promise<DetalhesDepositoAdmin> {
+  return requisitarAdmin(
+    `/api/administracao/depositos/${encodeURIComponent(depositoId)}`,
+    { token },
+  );
+}
+
+export interface SaudeSistemaAdmin {
+  status: string;
+  timestamp: string;
+}
+
+export function verificarSaudeSistemaAdmin(): Promise<SaudeSistemaAdmin> {
+  return requisitarAdmin('/api/saude?verificarBanco=true');
 }

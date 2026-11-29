@@ -1,50 +1,51 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDownToLine,
   ArrowUpRight,
-  Gamepad2,
   RefreshCw,
-  Sliders,
-  TrendingUp,
-  Users,
+  ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import { useAutenticacaoAdmin } from '@/contextos/AutenticacaoAdminContexto';
 import {
-  ErroApiAdmin,
   obterResumoAuditoria,
-  ResumoAuditoriaPlataforma,
+  obterResumoFinanceiroAdmin,
 } from '@/servicos/apiAdmin';
 import { formatarBrl } from '@/servicos/formatacao';
-import {
-  ESTILOS_STATUS_SAQUE,
-  ROTULOS_JOGO,
-  ROTULOS_STATUS_SAQUE,
-} from '@/servicos/rotulosAdmin';
+import { ROTULOS_JOGO } from '@/servicos/rotulosAdmin';
+import { BarraMetricas } from '@/componentes/sistema/BarraMetricas';
+import { CabecalhoModulo } from '@/componentes/sistema/CabecalhoModulo';
+import { PainelSecao } from '@/componentes/sistema/PainelSecao';
+
+type ResumoAuditoria = Awaited<ReturnType<typeof obterResumoAuditoria>>;
+type ResumoFinanceiro = Awaited<ReturnType<typeof obterResumoFinanceiroAdmin>>;
 
 export default function PaginaVisaoGeralAdmin() {
-  const { token } = useAutenticacaoAdmin();
-  const [resumo, setResumo] = useState<ResumoAuditoriaPlataforma | null>(null);
-  const [carregando, setCarregando] = useState(false);
+  const { token, usuario } = useAutenticacaoAdmin();
+  const [auditoria, setAuditoria] = useState<ResumoAuditoria | null>(null);
+  const [financeiro, setFinanceiro] = useState<ResumoFinanceiro | null>(null);
+  const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
-  const carregarResumo = useCallback(async () => {
+  const carregar = useCallback(async () => {
     if (!token) return;
     setCarregando(true);
     setErro(null);
-
     try {
-      const dados = await obterResumoAuditoria(token);
-      setResumo(dados);
-    } catch (err) {
+      const [aud, fin] = await Promise.all([
+        obterResumoAuditoria(token),
+        obterResumoFinanceiroAdmin(token),
+      ]);
+      setAuditoria(aud);
+      setFinanceiro(fin);
+    } catch (e) {
       setErro(
-        err instanceof ErroApiAdmin
-          ? err.message
-          : 'Erro ao carregar resumo de auditoria.',
+        e instanceof Error
+          ? e.message
+          : 'Não foi possível carregar o resumo executivo.',
       );
     } finally {
       setCarregando(false);
@@ -52,413 +53,381 @@ export default function PaginaVisaoGeralAdmin() {
   }, [token]);
 
   useEffect(() => {
-    void carregarResumo();
-  }, [carregarResumo]);
+    void carregar();
+  }, [carregar]);
+
+  const saquePorStatus = (status: string) =>
+    auditoria?.saquesPorStatus.find((s) => s.status === status);
+
+  const pendencias = saquePorStatus('PENDENTE');
+  const emAnalise = saquePorStatus('EM_ANALISE');
+  const pagos = saquePorStatus('PAGO');
+  const rejeitados = saquePorStatus('REJEITADO');
+
+  const saquesAbertosQtd =
+    (pendencias?.quantidade ?? 0) + (emAnalise?.quantidade ?? 0);
+  const saquesAbertosValor =
+    (pendencias?.valorTotal ?? 0) + (emAnalise?.valorTotal ?? 0);
 
   return (
-    <div className="space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white">
-            Dashboard Executivo — Mico Mania
-          </h1>
-          <p className="text-sm text-stone-400">
-            Receita bruta de jogo (GGR), fluxo Pix, passivo em carteiras e RTP
-            observado vs. teórico por modalidade.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/financeiro"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300"
-          >
-            Centro Financeiro
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => void carregarResumo()}
-            disabled={carregando}
-            className="inline-flex items-center gap-2 rounded-xl border border-stone-700 bg-[#141218] px-4 py-2 text-xs font-medium text-stone-200 hover:border-amber-400/50"
-          >
-            <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-            Atualizar Painel
-          </button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <CabecalhoModulo
+        breadcrumbs={[{ rotulo: 'Visão Geral' }]}
+        titulo="Visão Geral Executiva"
+        descricao={`Painel de gestão operacional e financeira${usuario ? ` — operador ${usuario.nomeCompleto}` : ''}.`}
+        acoes={
+          <>
+            <Link
+              href="/financeiro/saques"
+              className="inline-flex items-center gap-1.5 rounded-md border border-stone-800 bg-[#131117] px-3 py-1.5 text-xs font-medium text-stone-200 transition hover:border-amber-400/40 hover:text-amber-300"
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              Fila de Saques
+            </Link>
+            <Link
+              href="/usuarios/creditos"
+              className="inline-flex items-center gap-1.5 rounded-md border border-stone-800 bg-[#131117] px-3 py-1.5 text-xs font-medium text-stone-200 transition hover:border-amber-400/40 hover:text-amber-300"
+            >
+              Creditar Usuário
+            </Link>
+            <button
+              type="button"
+              onClick={() => void carregar()}
+              disabled={carregando}
+              className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-400/20 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`}
+              />
+              Atualizar
+            </button>
+          </>
+        }
+      />
 
       {erro && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200">
           {erro}
         </div>
       )}
 
-      {resumo && (
-        <>
-          {/* Alerta de saques aguardando atendimento */}
-          {resumo.quantidadeSaquesPendentes > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-5 py-4">
-              <div className="flex items-center gap-3">
-                <AlertTriangle className="h-5 w-5 shrink-0 text-amber-300" />
-                <div>
-                  <p className="text-sm font-bold text-amber-200">
-                    {resumo.quantidadeSaquesPendentes} saque(s) manual(is) aguardando
-                    processamento ({formatarBrl(resumo.valorSaquesPendentes)})
-                  </p>
-                  <p className="text-xs text-amber-100/80">
-                    Acesse a fila de saques para validar o titular, realizar o Pix e
-                    liquidar.
-                  </p>
-                </div>
-              </div>
+      {auditoria && saquesAbertosQtd > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-3">
+          <div className="flex items-center gap-2.5 text-sm text-amber-100">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              Existem{' '}
+              <strong className="font-semibold text-amber-300">
+                {saquesAbertosQtd} solicitação(ões) de saque
+              </strong>{' '}
+              aguardando triagem ou aprovação manual (
+              {formatarBrl(saquesAbertosValor)} retidos).
+            </span>
+          </div>
+          <Link
+            href="/financeiro/saques"
+            className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-amber-400 px-3 py-1.5 text-xs font-semibold text-stone-950 transition hover:bg-amber-300"
+          >
+            Analisar Saques
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
+
+      <BarraMetricas
+        colunas={4}
+        itens={[
+          {
+            rotulo: 'Depósitos Confirmados',
+            valor: financeiro
+              ? formatarBrl(financeiro.entradas.depositosConfirmadosValor)
+              : '—',
+            subtexto: financeiro
+              ? `${financeiro.entradas.depositosConfirmadosQtd} confirmações PIX`
+              : 'Carregando...',
+            tom: 'positivo',
+          },
+          {
+            rotulo: 'Saques Aprovados',
+            valor: pagos ? formatarBrl(pagos.valorTotal) : '—',
+            subtexto: pagos
+              ? `${pagos.quantidade} liquidações concluídas`
+              : 'Carregando...',
+          },
+          {
+            rotulo: 'Passivo Disponível',
+            valor: auditoria ? formatarBrl(auditoria.saldoTotalDisponivel) : '—',
+            subtexto: auditoria
+              ? `${auditoria.totalUsuarios} contas | Bloq: ${formatarBrl(auditoria.saldoTotalBloqueado)}`
+              : 'Carregando...',
+            tom: 'destaque',
+          },
+          {
+            rotulo: 'Lucro Bruto dos Jogos (GGR)',
+            valor: financeiro ? formatarBrl(financeiro.jogos.ggr) : '—',
+            subtexto: financeiro
+              ? `Margem real: ${financeiro.jogos.margemRealPercentual}%`
+              : 'Carregando...',
+            tom:
+              financeiro && financeiro.jogos.ggr < 0 ? 'negativo' : 'positivo',
+          },
+        ]}
+      />
+
+      <BarraMetricas
+        colunas={4}
+        itens={[
+          {
+            rotulo: 'Volume Apostado',
+            valor: financeiro
+              ? formatarBrl(financeiro.jogos.totalApostado)
+              : '—',
+            subtexto: financeiro
+              ? `${financeiro.jogos.totalRodadas} rodadas finalizadas`
+              : '—',
+          },
+          {
+            rotulo: 'Prêmios Pagos',
+            valor: financeiro
+              ? formatarBrl(financeiro.jogos.totalPremios)
+              : '—',
+            subtexto: 'Retorno direto aos jogadores',
+          },
+          {
+            rotulo: 'Saques Pendentes',
+            valor: pendencias ? String(pendencias.quantidade) : '—',
+            subtexto: pendencias
+              ? `${formatarBrl(pendencias.valorTotal)} aguardando`
+              : '—',
+            tom:
+              pendencias && pendencias.quantidade > 0 ? 'destaque' : 'padrao',
+          },
+          {
+            rotulo: 'Lucro Líquido Operacional',
+            valor: financeiro
+              ? formatarBrl(financeiro.lucros.lucroLiquidoOperacional)
+              : '—',
+            subtexto: financeiro
+              ? `Bônus: ${formatarBrl(financeiro.jogos.bonusConcedidos)}`
+              : '—',
+            tom:
+              financeiro && financeiro.lucros.lucroLiquidoOperacional < 0
+                ? 'negativo'
+                : 'positivo',
+          },
+        ]}
+      />
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <PainelSecao
+            titulo="Desempenho por Jogo"
+            subtitulo="Volume apostado, premiação paga, resultado bruto (GGR) e retorno observado"
+            semPadding
+            acoes={
               <Link
-                href="/saques"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300"
+                href="/operacao/rtp"
+                className="text-xs font-medium text-amber-300 hover:underline"
               >
-                Ir para Fila de Saques
-                <ArrowUpRight className="h-3.5 w-3.5" />
+                Análise de RTP
               </Link>
-            </div>
-          )}
-
-          {/* 4 KPIs Financeiros Principais */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-amber-500/30 bg-[#151218] p-5">
-              <div className="flex items-center justify-between text-xs text-amber-300">
-                <span className="font-semibold uppercase tracking-wider">
-                  GGR Total (Casa)
-                </span>
-                <TrendingUp className="h-4 w-4" />
-              </div>
-              <p
-                className={`tabular-nums mt-2 font-mono text-2xl font-bold ${
-                  resumo.ggrTotal >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                }`}
-              >
-                {formatarBrl(resumo.ggrTotal)}
-              </p>
-              <p className="tabular-nums mt-1 text-[11px] text-stone-400">
-                Apostado {formatarBrl(resumo.totalApostadoGlobal)} − Prêmios{' '}
-                {formatarBrl(resumo.totalPremiosGlobal)}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-emerald-500/30 bg-[#121916] p-5">
-              <div className="flex items-center justify-between text-xs text-emerald-300">
-                <span className="font-semibold uppercase tracking-wider">
-                  Depósitos Pix
-                </span>
-                <Wallet className="h-4 w-4" />
-              </div>
-              <p className="tabular-nums mt-2 font-mono text-2xl font-bold text-emerald-400">
-                {formatarBrl(resumo.totalDepositadoConfirmado)}
-              </p>
-              <p className="tabular-nums mt-1 text-[11px] text-stone-400">
-                {resumo.quantidadeDepositosConfirmados} depósito(s) confirmado(s)
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-stone-800 bg-[#141218] p-5">
-              <div className="flex items-center justify-between text-xs text-stone-300">
-                <span className="font-semibold uppercase tracking-wider">
-                  Saques Pagos &amp; Caixa
-                </span>
-                <ArrowDownToLine className="h-4 w-4 text-sky-400" />
-              </div>
-              <p className="tabular-nums mt-2 font-mono text-2xl font-bold text-white">
-                {formatarBrl(resumo.totalSacadoPago)}
-              </p>
-              <p className="tabular-nums mt-1 text-[11px] text-stone-400">
-                Caixa líquido Pix:{' '}
-                <strong
-                  className={
-                    resumo.fluxoCaixaLiquido >= 0
-                      ? 'text-emerald-400'
-                      : 'text-rose-400'
-                  }
-                >
-                  {formatarBrl(resumo.fluxoCaixaLiquido)}
-                </strong>
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-stone-800 bg-[#141218] p-5">
-              <div className="flex items-center justify-between text-xs text-stone-300">
-                <span className="font-semibold uppercase tracking-wider">
-                  Passivo em Carteiras
-                </span>
-                <Wallet className="h-4 w-4 text-amber-400" />
-              </div>
-              <p className="tabular-nums mt-2 font-mono text-2xl font-bold text-amber-300">
-                {formatarBrl(resumo.saldoTotalDisponivel)}
-              </p>
-              <p className="tabular-nums mt-1 text-[11px] text-stone-400">
-                Bloqueado em saques: {formatarBrl(resumo.saldoTotalBloqueado)}
-              </p>
-            </div>
-          </div>
-
-          {/* 4 KPIs Secundários + Atalhos */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-stone-800 bg-[#141218]/90 p-4">
-              <div className="flex items-center justify-between text-xs text-stone-400">
-                <span>Contas Cadastradas</span>
-                <Users className="h-4 w-4 text-amber-400" />
-              </div>
-              <p className="tabular-nums mt-1 font-mono text-xl font-bold text-white">
-                {resumo.totalUsuarios}
-              </p>
-              <p className="tabular-nums text-[11px] text-stone-400">
-                {resumo.usuariosAtivos} ativas • {resumo.usuariosBloqueados}{' '}
-                bloqueada(s)
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-stone-800 bg-[#141218]/90 p-4">
-              <div className="flex items-center justify-between text-xs text-stone-400">
-                <span>Fila Pendente</span>
-                <ArrowDownToLine className="h-4 w-4 text-amber-400" />
-              </div>
-              <p className="tabular-nums mt-1 font-mono text-xl font-bold text-amber-300">
-                {resumo.quantidadeSaquesPendentes}
-              </p>
-              <p className="tabular-nums text-[11px] text-stone-400">
-                Total reservado: {formatarBrl(resumo.valorSaquesPendentes)}
-              </p>
-            </div>
-
-            <Link
-              href="/rodadas"
-              className="group flex flex-col justify-between rounded-2xl border border-stone-800 bg-[#141218]/90 p-4 transition hover:border-amber-400/50"
-            >
-              <div className="flex items-center justify-between text-xs text-stone-400">
-                <span>Monitor de Rodadas</span>
-                <Gamepad2 className="h-4 w-4 text-emerald-400" />
-              </div>
-              <p className="mt-1 text-sm font-bold text-white group-hover:text-amber-300">
-                Auditar Apostas ao Vivo →
-              </p>
-              <p className="text-[11px] text-stone-400">
-                Filtre por jogo, jogador e prêmios
-              </p>
-            </Link>
-
-            <Link
-              href="/configuracoes"
-              className="group flex flex-col justify-between rounded-2xl border border-stone-800 bg-[#141218]/90 p-4 transition hover:border-amber-400/50"
-            >
-              <div className="flex items-center justify-between text-xs text-stone-400">
-                <span>Calibragem de Jogos</span>
-                <Sliders className="h-4 w-4 text-amber-400" />
-              </div>
-              <p className="mt-1 text-sm font-bold text-white group-hover:text-amber-300">
-                Ajustar RTP &amp; Limites →
-              </p>
-              <p className="text-[11px] text-stone-400">
-                Versionamento e rollback imediato
-              </p>
-            </Link>
-          </div>
-
-          {/* Gráfico Visual: RTP Observado vs Teórico por Jogo */}
-          <section className="rounded-2xl border border-stone-800 bg-[#141218]/90 p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-semibold text-white">
-                  Comparativo Visual: RTP Observado vs. RTP Teórico
-                </h2>
-                <p className="text-xs text-stone-400">
-                  Acompanhe o retorno real entregue aos jogadores em comparação ao
-                  alvo configurado em cada modalidade.
-                </p>
-              </div>
-              <div className="flex items-center gap-4 text-[11px] text-stone-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
-                  RTP Observado
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
-                  RTP Teórico Alvo
-                </span>
-              </div>
-            </div>
-
-            {resumo.estatisticasJogos.length === 0 ? (
-              <p className="mt-4 text-sm text-stone-400">
-                Nenhuma rodada executada até o momento para gerar o comparativo.
-              </p>
-            ) : (
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
-                {resumo.estatisticasJogos.map((jogo) => {
-                  const desvio = Number(
-                    (
-                      jogo.rtpObservadoPercentual - jogo.rtpTeoricoMedioPercentual
-                    ).toFixed(2),
-                  );
-                  const larguraObs = Math.min(100, Math.max(0, jogo.rtpObservadoPercentual));
-                  const larguraTeo = Math.min(100, Math.max(0, jogo.rtpTeoricoMedioPercentual));
-
-                  return (
-                    <div
-                      key={jogo.tipoJogo}
-                      className="rounded-xl border border-stone-800 bg-[#0d0c10] p-4"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-white">
-                          {ROTULOS_JOGO[jogo.tipoJogo]}
-                        </span>
-                        <span
-                          className={`tabular-nums rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
-                            Math.abs(desvio) <= 10
-                              ? 'bg-emerald-500/15 text-emerald-300'
-                              : 'bg-amber-500/15 text-amber-300'
-                          }`}
-                        >
-                          Δ {desvio > 0 ? '+' : ''}
-                          {desvio}%
-                        </span>
-                      </div>
-
-                      <div className="mt-3 space-y-2 text-xs">
-                        <div>
-                          <div className="mb-1 flex justify-between text-[11px] text-stone-400">
-                            <span>Observado ({jogo.totalRodadas} rodadas)</span>
-                            <span className="tabular-nums font-mono font-bold text-amber-300">
-                              {jogo.rtpObservadoPercentual}%
-                            </span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-stone-800">
-                            <div
-                              className="h-full rounded-full bg-amber-400 transition-all"
-                              style={{ width: `${larguraObs}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex justify-between text-[11px] text-stone-400">
-                            <span>Teórico Alvo</span>
-                            <span className="tabular-nums font-mono font-bold text-emerald-400">
-                              {jogo.rtpTeoricoMedioPercentual}%
-                            </span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-stone-800">
-                            <div
-                              className="h-full rounded-full bg-emerald-400 transition-all"
-                              style={{ width: `${larguraTeo}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Saques por status */}
-          <section className="rounded-2xl border border-stone-800 bg-[#141218]/90 p-6">
-            <h2 className="text-lg font-semibold text-white">
-              Solicitações de Saque por Status
-            </h2>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {resumo.saquesPorStatus.length === 0 ? (
-                <p className="text-sm text-stone-400">
-                  Nenhum saque registrado ainda.
-                </p>
-              ) : (
-                resumo.saquesPorStatus.map((item) => (
-                  <div
-                    key={item.status}
-                    className="rounded-xl border border-stone-800 bg-[#0c0b0e] p-4"
-                  >
-                    <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${ESTILOS_STATUS_SAQUE[item.status]}`}
-                    >
-                      {ROTULOS_STATUS_SAQUE[item.status]}
-                    </span>
-                    <p className="tabular-nums mt-2 font-mono text-xl font-bold text-white">
-                      {item.quantidade}
-                    </p>
-                    <p className="tabular-nums font-mono text-xs text-stone-300">
-                      {formatarBrl(item.valorTotal)}
-                    </p>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-
-          {/* Tabela detalhada dos jogos */}
-          <section className="rounded-2xl border border-stone-800 bg-[#141218]/90 p-6">
-            <h2 className="text-lg font-semibold text-white">
-              Desempenho Financeiro Detalhado por Jogo
-            </h2>
-
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-stone-800 text-stone-400">
-                    <th className="py-2.5 pr-4">Jogo</th>
-                    <th className="py-2.5 pr-4 text-right">Rodadas</th>
-                    <th className="py-2.5 pr-4 text-right">Apostado</th>
-                    <th className="py-2.5 pr-4 text-right">Prêmios</th>
-                    <th className="py-2.5 pr-4 text-right">Resultado Casa</th>
-                    <th className="py-2.5 pr-4 text-right">RTP Observado</th>
-                    <th className="py-2.5 text-right">RTP Teórico Médio</th>
+            }
+          >
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-stone-800/80 text-left text-xs">
+                <thead className="bg-[#0e0c11] text-[11px] uppercase tracking-wider text-stone-400">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Jogo</th>
+                    <th className="px-4 py-3 font-medium text-right">
+                      Rodadas
+                    </th>
+                    <th className="px-4 py-3 font-medium text-right">
+                      Apostado
+                    </th>
+                    <th className="px-4 py-3 font-medium text-right">
+                      Prêmios
+                    </th>
+                    <th className="px-4 py-3 font-medium text-right">GGR</th>
+                    <th className="px-4 py-3 font-medium text-right">RTP</th>
+                    <th className="px-4 py-3 font-medium text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-800/70">
-                  {resumo.estatisticasJogos.length === 0 ? (
+                <tbody className="divide-y divide-stone-800/60">
+                  {!auditoria && (
                     <tr>
-                      <td colSpan={7} className="py-4 text-center text-stone-400">
-                        Nenhuma rodada executada até o momento.
+                      <td
+                        colSpan={7}
+                        className="px-4 py-8 text-center text-stone-500"
+                      >
+                        Carregando métricas de jogos...
                       </td>
                     </tr>
-                  ) : (
-                    resumo.estatisticasJogos.map((jogo) => (
-                      <tr key={jogo.tipoJogo}>
-                        <td className="py-3 pr-4 font-semibold text-white">
-                          {ROTULOS_JOGO[jogo.tipoJogo]}
+                  )}
+                  {auditoria && auditoria.estatisticasJogos.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="px-4 py-8 text-center text-stone-500"
+                      >
+                        Nenhuma rodada registrada até o momento.
+                      </td>
+                    </tr>
+                  )}
+                  {auditoria?.estatisticasJogos.map((item) => {
+                    const ggr = item.totalApostado - item.totalPremios;
+                    return (
+                      <tr
+                        key={item.tipoJogo}
+                        className="transition hover:bg-stone-900/40"
+                      >
+                        <td className="px-4 py-3 font-medium text-stone-100">
+                          {ROTULOS_JOGO[item.tipoJogo] ?? item.tipoJogo}
                         </td>
-                        <td className="tabular-nums py-3 pr-4 text-right font-mono text-stone-200">
-                          {jogo.totalRodadas}
+                        <td className="tabular-nums px-4 py-3 text-right font-mono text-stone-300">
+                          {item.totalRodadas}
                         </td>
-                        <td className="tabular-nums py-3 pr-4 text-right font-mono text-stone-200">
-                          {formatarBrl(jogo.totalApostado)}
+                        <td className="tabular-nums px-4 py-3 text-right font-mono text-stone-200">
+                          {formatarBrl(item.totalApostado)}
                         </td>
-                        <td className="tabular-nums py-3 pr-4 text-right font-mono text-stone-200">
-                          {formatarBrl(jogo.totalPremios)}
+                        <td className="tabular-nums px-4 py-3 text-right font-mono text-stone-300">
+                          {formatarBrl(item.totalPremios)}
                         </td>
                         <td
-                          className={`tabular-nums py-3 pr-4 text-right font-mono font-semibold ${
-                            jogo.resultadoLiquidoCasa >= 0
-                              ? 'text-emerald-400'
-                              : 'text-rose-400'
+                          className={`tabular-nums px-4 py-3 text-right font-mono font-semibold ${
+                            ggr >= 0 ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {formatarBrl(jogo.resultadoLiquidoCasa)}
+                          {formatarBrl(ggr)}
                         </td>
-                        <td className="tabular-nums py-3 pr-4 text-right font-mono text-amber-300">
-                          {jogo.rtpObservadoPercentual}%
+                        <td className="tabular-nums px-4 py-3 text-right font-mono text-amber-300">
+                          {item.rtpObservadoPercentual.toFixed(2)}%
                         </td>
-                        <td className="tabular-nums py-3 text-right font-mono text-emerald-400">
-                          {jogo.rtpTeoricoMedioPercentual}%
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <Link
+                              href={`/operacao/rodadas?jogo=${item.tipoJogo}`}
+                              className="text-stone-300 transition hover:text-amber-300"
+                            >
+                              Rodadas
+                            </Link>
+                            <span className="text-stone-700">|</span>
+                            <Link
+                              href={`/operacao/configuracoes?jogo=${item.tipoJogo}`}
+                              className="text-stone-400 transition hover:text-amber-300"
+                            >
+                              RTP
+                            </Link>
+                          </div>
                         </td>
                       </tr>
-                    ))
-                  )}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-          </section>
-        </>
-      )}
+          </PainelSecao>
+        </div>
+
+        <div className="space-y-5">
+          <PainelSecao
+            titulo="Fila de Saques PIX"
+            subtitulo="Distribuição atual por estágio de conferência"
+            acoes={
+              <Link
+                href="/financeiro/saques"
+                className="text-xs font-medium text-amber-300 hover:underline"
+              >
+                Abrir fila
+              </Link>
+            }
+          >
+            <dl className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between border-b border-stone-800/70 pb-2">
+                <dt className="text-stone-400">Pendentes</dt>
+                <dd className="tabular-nums font-mono font-semibold text-amber-300">
+                  {pendencias?.quantidade ?? 0} (
+                  {formatarBrl(pendencias?.valorTotal ?? 0)})
+                </dd>
+              </div>
+              <div className="flex items-center justify-between border-b border-stone-800/70 pb-2">
+                <dt className="text-stone-400">Em Análise</dt>
+                <dd className="tabular-nums font-mono font-semibold text-sky-300">
+                  {emAnalise?.quantidade ?? 0} (
+                  {formatarBrl(emAnalise?.valorTotal ?? 0)})
+                </dd>
+              </div>
+              <div className="flex items-center justify-between border-b border-stone-800/70 pb-2">
+                <dt className="text-stone-400">Aprovados (Pagos)</dt>
+                <dd className="tabular-nums font-mono font-semibold text-emerald-400">
+                  {pagos?.quantidade ?? 0} ({formatarBrl(pagos?.valorTotal ?? 0)})
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-stone-400">Rejeitados</dt>
+                <dd className="tabular-nums font-mono font-semibold text-rose-400">
+                  {rejeitados?.quantidade ?? 0}
+                </dd>
+              </div>
+            </dl>
+          </PainelSecao>
+
+          <PainelSecao
+            titulo="Módulos de Gestão"
+            subtitulo="Navegação direta por área operacional"
+          >
+            <div className="grid gap-2 text-xs">
+              {[
+                {
+                  href: '/financeiro',
+                  titulo: 'Financeiro',
+                  desc: 'Transações, depósitos PIX, saques, conciliação e relatórios',
+                },
+                {
+                  href: '/usuarios',
+                  titulo: 'Usuários e Créditos',
+                  desc: 'Perfis individuais, bloqueios, créditos manuais e atividades',
+                },
+                {
+                  href: '/operacao',
+                  titulo: 'Operação e Jogos',
+                  desc: 'Catálogo, monitoramento de rodadas, apostas e RTP',
+                },
+                {
+                  href: '/bonus',
+                  titulo: 'Bônus e Indicações',
+                  desc: 'Campanhas de indicação, concessões e histórico',
+                },
+                {
+                  href: '/auditoria',
+                  titulo: 'Auditoria',
+                  desc: 'Logs financeiros, alterações de RTP e trilha administrativa',
+                },
+                {
+                  href: '/configuracoes',
+                  titulo: 'Configurações',
+                  desc: 'Saúde do sistema, integrações, permissões e equipe',
+                },
+              ].map((modulo) => (
+                <Link
+                  key={modulo.href}
+                  href={modulo.href}
+                  className="flex items-center justify-between rounded-md border border-stone-800/80 bg-[#0e0c11] px-3 py-2.5 transition hover:border-amber-400/40"
+                >
+                  <div>
+                    <p className="font-semibold text-stone-100">
+                      {modulo.titulo}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-stone-500">
+                      {modulo.desc}
+                    </p>
+                  </div>
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-stone-500" />
+                </Link>
+              ))}
+            </div>
+          </PainelSecao>
+        </div>
+      </div>
     </div>
   );
 }

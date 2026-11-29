@@ -2,6 +2,10 @@ import { ErroAplicacao } from '../intermediarios/tratadorErros';
 import type { RepositorioSessao } from '../modelos/sessaoModelo';
 import {
   ConfiguracaoJogoRegistro,
+  DetalhesDepositoAdmin,
+  DetalhesLancamentoAdmin,
+  DetalhesRodadaAdmin,
+  DetalhesSaqueAdmin,
   DetalhesUsuarioAdmin,
   FiltroConfiguracoesJogo,
   FiltroLedgerAdmin,
@@ -46,6 +50,12 @@ export interface AuditoriaServico {
     filtro: FiltroUsuariosAdmin,
   ): Promise<ResultadoPaginado<UsuarioPublico>>;
   obterDetalhesUsuario(usuarioId: string): Promise<DetalhesUsuarioAdmin>;
+  obterDetalhesRodada(rodadaId: string): Promise<DetalhesRodadaAdmin>;
+  obterDetalhesLancamento(
+    lancamentoId: string,
+  ): Promise<DetalhesLancamentoAdmin>;
+  obterDetalhesSaque(saqueId: string): Promise<DetalhesSaqueAdmin>;
+  obterDetalhesDeposito(depositoId: string): Promise<DetalhesDepositoAdmin>;
   alterarStatusUsuario(
     adminId: string,
     usuarioId: string,
@@ -94,6 +104,56 @@ export function criarAuditoriaServico(
           'Usuário não encontrado.',
           404,
           'USUARIO_NAO_ENCONTRADO',
+        );
+      }
+      return detalhes;
+    },
+
+    async obterDetalhesRodada(rodadaId) {
+      const detalhes = await repositorioAuditoria.obterDetalhesRodada?.(rodadaId);
+      if (!detalhes) {
+        throw new ErroAplicacao(
+          'Rodada não encontrada.',
+          404,
+          'RODADA_NAO_ENCONTRADA',
+        );
+      }
+      return detalhes;
+    },
+
+    async obterDetalhesLancamento(lancamentoId) {
+      const detalhes =
+        await repositorioAuditoria.obterDetalhesLancamento?.(lancamentoId);
+      if (!detalhes) {
+        throw new ErroAplicacao(
+          'Lançamento não encontrado.',
+          404,
+          'LANCAMENTO_NAO_ENCONTRADO',
+        );
+      }
+      return detalhes;
+    },
+
+    async obterDetalhesSaque(saqueId) {
+      const detalhes = await repositorioAuditoria.obterDetalhesSaque?.(saqueId);
+      if (!detalhes) {
+        throw new ErroAplicacao(
+          'Solicitação de saque não encontrada.',
+          404,
+          'SAQUE_NAO_ENCONTRADO',
+        );
+      }
+      return detalhes;
+    },
+
+    async obterDetalhesDeposito(depositoId) {
+      const detalhes =
+        await repositorioAuditoria.obterDetalhesDeposito?.(depositoId);
+      if (!detalhes) {
+        throw new ErroAplicacao(
+          'Depósito não encontrado.',
+          404,
+          'DEPOSITO_NAO_ENCONTRADO',
         );
       }
       return detalhes;

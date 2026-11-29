@@ -1630,6 +1630,138 @@ export function criarBancoMemoriaTeste(
 
       return alvo;
     },
+
+    async obterDetalhesRodada(rodadaId) {
+      const registro = rodadas.find((r) => r.id === rodadaId);
+      if (!registro) return null;
+      const u = usuarios.get(registro.usuarioId);
+      const lancs = lancamentos.filter(
+        (l) =>
+          l.usuarioId === registro.usuarioId &&
+          (l.referenciaId === registro.id ||
+            l.referenciaId === registro.chaveIdempotencia),
+      );
+      const rExtras = registro as unknown as {
+        entradaAposta?: unknown;
+        resultadoSorteio?: unknown;
+      };
+      return {
+        rodada: {
+          id: registro.id,
+          usuarioId: registro.usuarioId,
+          nomeUsuario: u?.nomeCompleto ?? 'Desconhecido',
+          emailUsuario: u?.email ?? '-',
+          tipoJogo: registro.tipoJogo,
+          valorApostado: registro.valorApostado,
+          multiplicadorAplicado: registro.multiplicadorAplicado,
+          valorPremio: registro.valorPremio,
+          lucroLiquido: registro.lucroLiquido,
+          rtpTeoricoPercentual: registro.rtpTeoricoPercentual,
+          margemCasaPercentual: registro.margemCasaPercentual,
+          entradaAposta: rExtras.entradaAposta ?? {},
+          resultadoSorteio: rExtras.resultadoSorteio ?? {},
+          chaveIdempotencia: registro.chaveIdempotencia,
+          criadoEm: registro.criadoEm,
+        },
+        lancamentosRelacionados: lancs,
+      };
+    },
+
+    async obterDetalhesLancamento(lancamentoId) {
+      const lanc = lancamentos.find((l) => l.id === lancamentoId);
+      if (!lanc) return null;
+      const u = usuarios.get(lanc.usuarioId);
+      const relacionados = lanc.referenciaId
+        ? lancamentos.filter(
+            (l) => l.referenciaId === lanc.referenciaId && l.id !== lanc.id,
+          )
+        : [];
+      return {
+        lancamento: lanc,
+        usuario: {
+          id: lanc.usuarioId,
+          nomeCompleto: u?.nomeCompleto ?? 'Desconhecido',
+          email: u?.email ?? '-',
+        },
+        relacionados,
+      };
+    },
+
+    async obterDetalhesSaque(saqueId) {
+      const s = saques.get(saqueId);
+      if (!s) return null;
+      const u = usuarios.get(s.usuarioId);
+      const aval = s.avaliadoPorId ? usuarios.get(s.avaliadoPorId) : null;
+      const lancs = lancamentos.filter((l) => l.referenciaId === s.id);
+      return {
+        saque: {
+          id: s.id,
+          usuarioId: s.usuarioId,
+          valor: s.valor,
+          tipoChavePix: s.tipoChavePix,
+          chavePix: s.chavePix,
+          nomeTitular: s.nomeTitular,
+          cpfTitular: s.cpfTitular,
+          status: s.status,
+          avaliadoPorId: s.avaliadoPorId,
+          avaliadoEm: s.avaliadoEm,
+          pagoEm: s.pagoEm,
+          identificadorPix: s.identificadorPix,
+          comprovanteUrl: s.comprovanteUrl,
+          observacaoAdmin: s.observacaoAdmin,
+          motivoRejeicao: s.motivoRejeicao,
+          criadoEm: s.criadoEm,
+          atualizadoEm: s.atualizadoEm,
+        },
+        usuario: {
+          id: s.usuarioId,
+          nomeCompleto: u?.nomeCompleto ?? 'Desconhecido',
+          email: u?.email ?? '-',
+          cpf: u?.cpf ?? null,
+        },
+        avaliadoPor: aval
+          ? {
+              id: aval.id,
+              nomeCompleto: aval.nomeCompleto,
+              email: aval.email,
+            }
+          : null,
+        lancamentosRelacionados: lancs,
+      };
+    },
+
+    async obterDetalhesDeposito(depositoId) {
+      const d = depositos.get(depositoId);
+      if (!d) return null;
+      const u = usuarios.get(d.usuarioId);
+      const lancs = lancamentos.filter((l) => l.referenciaId === d.id);
+      return {
+        deposito: {
+          id: d.id,
+          usuarioId: d.usuarioId,
+          provedor: d.provedor,
+          provedorPagamentoId: d.provedorPagamentoId,
+          asaasCobrancaId: d.asaasCobrancaId,
+          asaasClienteId: d.asaasClienteId,
+          valor: d.valor,
+          status: d.status,
+          ticketUrl: d.ticketUrl,
+          expiraEm: d.expiraEm,
+          confirmadoEm: d.confirmadoEm,
+          chaveIdempotencia: d.chaveIdempotencia,
+          metadadosWebhook: null,
+          criadoEm: d.criadoEm,
+          atualizadoEm: d.atualizadoEm,
+        },
+        usuario: {
+          id: d.usuarioId,
+          nomeCompleto: u?.nomeCompleto ?? 'Desconhecido',
+          email: u?.email ?? '-',
+          cpf: u?.cpf ?? null,
+        },
+        lancamentosRelacionados: lancs,
+      };
+    },
   };
 
   const repositorioDeposito: RepositorioDeposito = {

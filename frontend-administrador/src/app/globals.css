@@ -11,10 +11,6 @@
 
 body {
   background-color: #0c0b0e;
-  background-image:
-    radial-gradient(ellipse 75% 40% at 60% -10%, rgba(245, 184, 46, 0.08), transparent 70%),
-    linear-gradient(180deg, #0c0b0e 0%, #100e13 100%);
-  background-attachment: fixed;
   color: #f4f1ea;
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }

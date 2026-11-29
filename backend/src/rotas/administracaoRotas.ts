@@ -76,6 +76,12 @@ export function criarAdministracaoRotas(
     controladorSaques.listarSaques,
   );
 
+  roteador.get(
+    '/saques/:id',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorAuditoria.obterSaqueDetalhe,
+  );
+
   roteador.patch(
     '/saques/:id/em-analise',
     validarRequisicao({ parametros: esquemaParametroIdUuid }),
@@ -112,6 +118,12 @@ export function criarAdministracaoRotas(
     '/ledger',
     validarRequisicao({ consulta: esquemaFiltroLedgerAdmin }),
     controladorAuditoria.listarLedger,
+  );
+
+  roteador.get(
+    '/ledger/:id',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorAuditoria.obterLancamentoDetalhe,
   );
 
   roteador.get(
@@ -184,6 +196,12 @@ export function criarAdministracaoRotas(
   );
 
   roteador.get(
+    '/rodadas/:id',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorAuditoria.obterRodadaDetalhe,
+  );
+
+  roteador.get(
     '/configuracoes-jogos',
     validarRequisicao({ consulta: esquemaFiltroConfiguracoesJogos }),
     controladorAuditoria.listarConfiguracoesJogos,
@@ -205,6 +223,12 @@ export function criarAdministracaoRotas(
     '/depositos',
     validarRequisicao({ consulta: esquemaFiltroDepositos }),
     controladorDeposito.listarDepositosAdmin,
+  );
+
+  roteador.get(
+    '/depositos/:id',
+    validarRequisicao({ parametros: esquemaParametroIdUuid }),
+    controladorAuditoria.obterDepositoDetalhe,
   );
 
   if (controladorFinanceiro) {

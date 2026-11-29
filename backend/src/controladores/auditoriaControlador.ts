@@ -187,5 +187,41 @@ export function criarAuditoriaControlador(auditoriaServico: AuditoriaServico) {
       const configuracao = await auditoriaServico.ativarVersaoConfiguracao(id);
       resposta.status(200).json({ configuracao });
     },
+
+    async obterRodadaDetalhe(
+      _requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { id } = obterParametrosValidados<ParametroIdUuid>(resposta);
+      const detalhes = await auditoriaServico.obterDetalhesRodada(id);
+      resposta.status(200).json(detalhes);
+    },
+
+    async obterLancamentoDetalhe(
+      _requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { id } = obterParametrosValidados<ParametroIdUuid>(resposta);
+      const detalhes = await auditoriaServico.obterDetalhesLancamento(id);
+      resposta.status(200).json(detalhes);
+    },
+
+    async obterSaqueDetalhe(
+      _requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { id } = obterParametrosValidados<ParametroIdUuid>(resposta);
+      const detalhes = await auditoriaServico.obterDetalhesSaque(id);
+      resposta.status(200).json(detalhes);
+    },
+
+    async obterDepositoDetalhe(
+      _requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const { id } = obterParametrosValidados<ParametroIdUuid>(resposta);
+      const detalhes = await auditoriaServico.obterDetalhesDeposito(id);
+      resposta.status(200).json(detalhes);
+    },
   };
 }

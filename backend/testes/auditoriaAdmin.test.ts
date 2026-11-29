@@ -567,4 +567,65 @@ describe('Auditoria Administrativa, Ledger Global, Usuários e Versionamento Mat
     assert.equal(ativada.configuracao.id, inativa.id);
     assert.equal(ativada.configuracao.ativa, true);
   });
+
+  it('retorna detalhes individuais de rodada, lancamento, saque e deposito (e 404 para UUID inexistente)', async () => {
+    const respRodadas = await fetch(`${urlBase}/api/administracao/rodadas?pagina=1&limite=1`, {
+      headers: { Authorization: `Bearer ${tokenAdmin}` },
+    });
+    const rodadas = (await respRodadas.json()) as { itens: { id: string }[] };
+    const rodadaId = rodadas.itens[0]?.id;
+    assert.ok(rodadaId, 'esperava ao menos 1 rodada');
+
+    const respDetalheRodada = await fetch(
+      `${urlBase}/api/administracao/rodadas/${rodadaId}`,
+      { headers: { Authorization: `Bearer ${tokenAdmin}` } },
+    );
+    assert.equal(respDetalheRodada.status, 200);
+    const bodyRodada = (await respDetalheRodada.json()) as {
+      rodada: { id: string; chaveIdempotencia: string };
+      lancamentosRelacionados: unknown[];
+    };
+    assert.equal(bodyRodada.rodada.id, rodadaId);
+    assert.ok(bodyRodada.rodada.chaveIdempotencia);
+    assert.ok(Array.isArray(bodyRodada.lancamentosRelacionados));
+
+    const respLedger = await fetch(`${urlBase}/api/administracao/ledger?pagina=1&limite=1`, {
+      headers: { Authorization: `Bearer ${tokenAdmin}` },
+    });
+    const ledger = (await respLedger.json()) as { itens: { id: string }[] };
+    const ledgerId = ledger.itens[0]?.id;
+    assert.ok(ledgerId, 'esperava ao menos 1 lancamento');
+
+    const respDetalheLedger = await fetch(
+      `${urlBase}/api/administracao/ledger/${ledgerId}`,
+      { headers: { Authorization: `Bearer ${tokenAdmin}` } },
+    );
+    assert.equal(respDetalheLedger.status, 200);
+    const bodyLedger = (await respDetalheLedger.json()) as {
+      lancamento: { id: string };
+      usuario: { email: string };
+    };
+    assert.equal(bodyLedger.lancamento.id, ledgerId);
+    assert.ok(bodyLedger.usuario.email);
+
+    const uuidInexistente = '00000000-0000-4000-8000-000000000000';
+    const [r404Rodada, r404Ledger, r404Saque, r404Dep] = await Promise.all([
+      fetch(`${urlBase}/api/administracao/rodadas/${uuidInexistente}`, {
+        headers: { Authorization: `Bearer ${tokenAdmin}` },
+      }),
+      fetch(`${urlBase}/api/administracao/ledger/${uuidInexistente}`, {
+        headers: { Authorization: `Bearer ${tokenAdmin}` },
+      }),
+      fetch(`${urlBase}/api/administracao/saques/${uuidInexistente}`, {
+        headers: { Authorization: `Bearer ${tokenAdmin}` },
+      }),
+      fetch(`${urlBase}/api/administracao/depositos/${uuidInexistente}`, {
+        headers: { Authorization: `Bearer ${tokenAdmin}` },
+      }),
+    ]);
+    assert.equal(r404Rodada.status, 404);
+    assert.equal(r404Ledger.status, 404);
+    assert.equal(r404Saque.status, 404);
+    assert.equal(r404Dep.status, 404);
+  });
 });
