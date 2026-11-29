@@ -45,6 +45,14 @@ interface JogoCatalogo {
 
 const JOGOS_CATALOGO: JogoCatalogo[] = [
   {
+    id: 'penalti',
+    href: '/jogos/penalti',
+    titulo: 'Pênalti do Mico',
+    categoria: 'INSTANTANEOS',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-penalti.jpg',
+  },
+  {
     id: 'tigre',
     href: '/jogos/tigre-da-sorte',
     titulo: 'Tigre da Sorte 3×3',
@@ -176,6 +184,16 @@ export default function PaginaLobby() {
         href: '/indicacoes',
         imagem: '/imagens/mico-mania.jpg',
         gradiente: 'from-[#165C3F] via-[#154732] to-[#0E1E25]',
+      },
+      {
+        id: 'penalti',
+        badge: 'LANÇAMENTO • FUTEBOL',
+        titulo: 'PÊNALTI DO MICO • ATÉ 87,89×',
+        subtitulo: '5 cobranças ao gol, 3 níveis e saque a qualquer gol em BRL.',
+        cta: 'Bater Pênalti',
+        href: '/jogos/penalti',
+        imagem: '/imagens/jogo-penalti.jpg',
+        gradiente: 'from-[#178C5B] via-[#0E3F2D] to-[#090F1F]',
       },
       {
         id: 'tigre',
@@ -365,10 +383,10 @@ export default function PaginaLobby() {
             <div className="min-w-0 flex-1 overflow-hidden">
               <div className="anim-marquee text-xs font-medium text-white/85">
                 <span className="pr-10">
-                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 8 jogos originais em BRL (+18).
+                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 10 jogos originais em BRL (+18).
                 </span>
                 <span className="pr-10" aria-hidden="true">
-                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 8 jogos originais em BRL (+18).
+                  Bem-vindo ao Mico Mania! Depósitos via Pix automáticos • Indique amigos e ganhe {formatarBrl(bonusIndicacaoAtual)} em saldo real • 10 jogos originais em BRL (+18).
                 </span>
               </div>
             </div>

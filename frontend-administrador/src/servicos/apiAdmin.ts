@@ -91,7 +91,8 @@ export type TipoJogo =
   | 'CRASH_FOGUETE'
   | 'PLINKO'
   | 'TORRE_MICO'
-  | 'RODA_MICO';
+  | 'RODA_MICO'
+  | 'PENALTI_MICO';
 
 export interface ResumoAuditoriaPlataforma {
   totalUsuarios: number;

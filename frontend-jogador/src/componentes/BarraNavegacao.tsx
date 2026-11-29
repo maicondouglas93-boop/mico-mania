@@ -25,6 +25,7 @@ import {
   Rocket,
   ShieldCheck,
   Sparkles,
+  Trophy,
   User,
   Volume2,
   VolumeX,
@@ -42,6 +43,12 @@ import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
+  {
+    href: '/jogos/penalti',
+    rotulo: 'Pênalti',
+    imagem: '/imagens/jogo-penalti.jpg',
+    icone: Trophy,
+  },
   {
     href: '/jogos/tigre-da-sorte',
     rotulo: 'Tigre 3×3',
@@ -115,6 +122,7 @@ const ATALHOS_DRAWER: {
     acao: 'deposito',
   },
   { href: '/carteira', rotulo: 'Saque Pix', icone: ArrowDownToLine, destaque: false },
+  { href: '/jogos/penalti', rotulo: 'Pênalti do Mico', icone: Trophy, destaque: false },
   { href: '/jogos/tigre-da-sorte', rotulo: 'Tigre 3×3', icone: Flame, destaque: false },
   { href: '/jogos/crash', rotulo: 'Crash Foguete', icone: Rocket, destaque: false },
   { href: '/jogos/plinko', rotulo: 'Plinko Mico', icone: Sparkles, destaque: false },

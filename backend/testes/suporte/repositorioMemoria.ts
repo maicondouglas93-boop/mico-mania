@@ -50,6 +50,13 @@ import {
   StatusPartidaTorreSistema,
 } from '../../src/modelos/torreMicoModelo';
 import {
+  construirPartidaPenaltiPublica,
+  RepositorioPenalti,
+  ResultadoAcaoPenalti,
+  RodadaPenaltiRegistro,
+  StatusPartidaPenaltiSistema,
+} from '../../src/modelos/penaltiMicoModelo';
+import {
   DepositoPixRegistro,
   RepositorioDeposito,
 } from '../../src/modelos/depositoModelo';
@@ -100,6 +107,13 @@ import {
   validarPortaTorre,
 } from '../../src/utilitarios/torreMico';
 import {
+  calcularMultiplicadorPenalti,
+  calcularValorPremioPenaltiCentavos,
+  DificuldadePenaltiSistema,
+  TOTAL_CHUTES_PENALTI,
+  validarAlvoPenalti,
+} from '../../src/utilitarios/penaltiMico';
+import {
   calcularDuracaoParaMultiplicadorMs,
   calcularMultiplicadorNoInstante,
   calcularValorPremioCrashCentavos,
@@ -123,6 +137,7 @@ export type RodadaGenericaRegistro =
   | RodadaCampoMinadoRegistro
   | RodadaTorreRegistro
   | RodadaRodaRegistro
+  | RodadaPenaltiRegistro
   | RodadaCrashRegistro;
 
 export interface BancoMemoriaTeste {
@@ -205,6 +220,26 @@ export function criarBancoMemoriaTeste(
     portaArmadilhaAtingida: number | null;
     sementeVerificacao: string;
     hashTorre: string;
+    rtpTeoricoPercentual: number;
+    margemCasaPercentual: number;
+    multiplicadorAtual: number;
+    valorPremioCentavos: number;
+    chaveIdempotencia: string;
+    rodadaJogoId: string | null;
+    criadoEm: string;
+    encerradaEm: string | null;
+  }> = [];
+  const partidasPenalti: Array<{
+    id: string;
+    usuarioId: string;
+    status: StatusPartidaPenaltiSistema;
+    dificuldade: DificuldadePenaltiSistema;
+    valorApostadoCentavos: number;
+    defesas: number[][];
+    chutes: number[];
+    alvoDefendido: number | null;
+    sementeVerificacao: string;
+    hashPartida: string;
     rtpTeoricoPercentual: number;
     margemCasaPercentual: number;
     multiplicadorAtual: number;
@@ -2829,6 +2864,394 @@ export function criarBancoMemoriaTeste(
     },
   };
 
+  function mapearPartidaPenaltiMemoria(p: (typeof partidasPenalti)[number]) {
+    return construirPartidaPenaltiPublica({
+      id: p.id,
+      usuarioId: p.usuarioId,
+      status: p.status,
+      dificuldade: p.dificuldade,
+      valorApostadoCentavos: p.valorApostadoCentavos,
+      defesas: p.defesas,
+      chutes: p.chutes,
+      alvoDefendido: p.alvoDefendido,
+      sementeVerificacao: p.sementeVerificacao,
+      hashPartida: p.hashPartida,
+      rtpTeoricoPercentual: p.rtpTeoricoPercentual,
+      margemCasaPercentual: p.margemCasaPercentual,
+      multiplicadorAtual: p.multiplicadorAtual,
+      valorPremioCentavos: p.valorPremioCentavos,
+      chaveIdempotencia: p.chaveIdempotencia,
+      criadoEm: p.criadoEm,
+      encerradaEm: p.encerradaEm,
+    });
+  }
+
+  function buscarPartidaPenaltiMemoria(usuarioId: string, partidaId?: string) {
+    const partida = partidaId
+      ? partidasPenalti.find((p) => p.id === partidaId)
+      : [...partidasPenalti]
+          .reverse()
+          .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+
+    if (!partida) {
+      throw new ErroAplicacao(
+        'Nenhuma partida de Pênalti do Mico em andamento encontrada.',
+        404,
+        'PARTIDA_NAO_ENCONTRADA',
+      );
+    }
+    if (partida.usuarioId !== usuarioId) {
+      throw new ErroAplicacao(
+        'Você não tem permissão para acessar esta partida.',
+        403,
+        'ACESSO_NEGADO',
+      );
+    }
+    if (partida.status !== 'EM_ANDAMENTO') {
+      throw new ErroAplicacao(
+        'Esta partida de Pênalti do Mico já foi encerrada.',
+        409,
+        'PARTIDA_JA_ENCERRADA',
+      );
+    }
+    return partida;
+  }
+
+  function finalizarPenaltiComPremioMemoria(
+    partida: (typeof partidasPenalti)[number],
+    usuario: UsuarioRegistro,
+    statusFinal: 'CASHOUT' | 'VITORIA_COMPLETA',
+    multiplicadorFinal: number,
+  ): ResultadoAcaoPenalti {
+    const valorPremioCentavos = calcularValorPremioPenaltiCentavos(
+      partida.valorApostadoCentavos,
+      multiplicadorFinal,
+    );
+    const saldoAnterior = usuario.saldoDisponivelCentavos;
+    const saldoFinal = saldoAnterior + valorPremioCentavos;
+    usuario.saldoDisponivelCentavos = saldoFinal;
+
+    const rodada: RodadaPenaltiRegistro = {
+      id: randomUUID(),
+      usuarioId: usuario.id,
+      tipoJogo: 'PENALTI_MICO',
+      valorApostado: deCentavos(partida.valorApostadoCentavos),
+      multiplicadorAplicado: multiplicadorFinal,
+      valorPremio: deCentavos(valorPremioCentavos),
+      lucroLiquido: deCentavos(valorPremioCentavos - partida.valorApostadoCentavos),
+      rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+      margemCasaPercentual: partida.margemCasaPercentual,
+      entradaAposta: {
+        valorApostado: deCentavos(partida.valorApostadoCentavos),
+        dificuldade: partida.dificuldade,
+      },
+      resultadoSorteio: {
+        ganhou: true,
+        status: statusFinal,
+        dificuldade: partida.dificuldade,
+        golsMarcados: partida.chutes.length,
+        chutes: [...partida.chutes],
+        defesas: partida.defesas.map((d) => [...d]),
+        alvoDefendido: null,
+        hashPartida: partida.hashPartida,
+        sementeVerificacao: partida.sementeVerificacao,
+      },
+      chaveIdempotencia: `penalti-mico:rodada:${partida.id}`,
+      criadoEm: proximoTimestamp(),
+    };
+    rodadas.push(rodada);
+
+    partida.status = statusFinal;
+    partida.multiplicadorAtual = multiplicadorFinal;
+    partida.valorPremioCentavos = valorPremioCentavos;
+    partida.rodadaJogoId = rodada.id;
+    partida.encerradaEm = proximoTimestamp();
+
+    if (valorPremioCentavos > 0) {
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'PREMIO_CREDITADO',
+        valor: deCentavos(valorPremioCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:premio:${rodada.id}`,
+        descricao: `Prêmio Pênalti do Mico (${multiplicadorFinal}x)`,
+        metadados: { rodadaId: rodada.id, partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+    }
+
+    return {
+      partida: mapearPartidaPenaltiMemoria(partida),
+      rodada,
+      saldo: {
+        saldoDisponivel: deCentavos(saldoFinal),
+        saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+        moeda: 'BRL',
+      },
+    };
+  }
+
+  const repositorioPenalti: RepositorioPenalti = {
+    async obterPartidaAtiva(usuarioId) {
+      const ativa = [...partidasPenalti]
+        .reverse()
+        .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+      return ativa ? mapearPartidaPenaltiMemoria(ativa) : null;
+    },
+
+    async iniciarPartida(comando) {
+      const existente = partidasPenalti.find(
+        (p) => p.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        const rodadaExistente = existente.rodadaJogoId
+          ? ((rodadas.find((r) => r.id === existente.rodadaJogoId) as RodadaPenaltiRegistro | undefined) ?? null)
+          : null;
+        return {
+          partida: mapearPartidaPenaltiMemoria(existente),
+          rodada: rodadaExistente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      const ativa = partidasPenalti.find(
+        (p) => p.usuarioId === comando.usuarioId && p.status === 'EM_ANDAMENTO',
+      );
+      if (ativa) {
+        throw new ErroAplicacao(
+          'Você já possui uma disputa de Pênalti do Mico em andamento. Conclua ou saque antes de iniciar outra.',
+          409,
+          'PARTIDA_EM_ANDAMENTO',
+        );
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para iniciar o Pênalti do Mico.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const gerada = comando.gerarPartida();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoFinal = saldoInicial - comando.valorApostadoCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const partida: (typeof partidasPenalti)[number] = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        status: 'EM_ANDAMENTO',
+        dificuldade: comando.dificuldade,
+        valorApostadoCentavos: comando.valorApostadoCentavos,
+        defesas: gerada.defesas,
+        chutes: [],
+        alvoDefendido: null,
+        sementeVerificacao: gerada.sementeVerificacao,
+        hashPartida: gerada.hashPartida,
+        rtpTeoricoPercentual: gerada.rtpTeoricoPercentual,
+        margemCasaPercentual: gerada.margemCasaPercentual,
+        multiplicadorAtual: 1,
+        valorPremioCentavos: 0,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        rodadaJogoId: null,
+        criadoEm: proximoTimestamp(),
+        encerradaEm: null,
+      };
+      partidasPenalti.push(partida);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-comando.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: partida.id,
+        chaveIdempotencia: `penalti-mico:aposta:${partida.id}`,
+        descricao: `Débito de aposta no Pênalti do Mico (${comando.dificuldade})`,
+        metadados: { partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        partida: mapearPartidaPenaltiMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async chutar(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaPenaltiMemoria(comando.usuarioId, comando.partidaId);
+      validarAlvoPenalti(comando.alvo);
+
+      const chuteIndice = partida.chutes.length;
+      if (chuteIndice >= TOTAL_CHUTES_PENALTI) {
+        throw new ErroAplicacao(
+          'Todas as cobranças desta disputa já foram concluídas.',
+          409,
+          'PARTIDA_JA_ENCERRADA',
+        );
+      }
+
+      const defesasCobranca = partida.defesas[chuteIndice] ?? [];
+      if (defesasCobranca.includes(comando.alvo)) {
+        const rodada: RodadaPenaltiRegistro = {
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipoJogo: 'PENALTI_MICO',
+          valorApostado: deCentavos(partida.valorApostadoCentavos),
+          multiplicadorAplicado: 0,
+          valorPremio: 0,
+          lucroLiquido: deCentavos(-partida.valorApostadoCentavos),
+          rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+          margemCasaPercentual: partida.margemCasaPercentual,
+          entradaAposta: {
+            valorApostado: deCentavos(partida.valorApostadoCentavos),
+            dificuldade: partida.dificuldade,
+          },
+          resultadoSorteio: {
+            ganhou: false,
+            status: 'DERROTA_DEFESA',
+            dificuldade: partida.dificuldade,
+            golsMarcados: partida.chutes.length,
+            chutes: [...partida.chutes],
+            defesas: partida.defesas.map((d) => [...d]),
+            alvoDefendido: comando.alvo,
+            hashPartida: partida.hashPartida,
+            sementeVerificacao: partida.sementeVerificacao,
+          },
+          chaveIdempotencia: `penalti-mico:rodada:${partida.id}`,
+          criadoEm: proximoTimestamp(),
+        };
+        rodadas.push(rodada);
+
+        partida.status = 'DERROTA_DEFESA';
+        partida.alvoDefendido = comando.alvo;
+        partida.multiplicadorAtual = 0;
+        partida.valorPremioCentavos = 0;
+        partida.rodadaJogoId = rodada.id;
+        partida.encerradaEm = proximoTimestamp();
+
+        return {
+          partida: mapearPartidaPenaltiMemoria(partida),
+          rodada,
+          saldo: {
+            saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+        };
+      }
+
+      partida.chutes.push(comando.alvo);
+      const novoMult = calcularMultiplicadorPenalti(
+        partida.dificuldade,
+        partida.chutes.length,
+        partida.rtpTeoricoPercentual,
+      );
+      partida.multiplicadorAtual = novoMult;
+
+      if (partida.chutes.length >= TOTAL_CHUTES_PENALTI) {
+        return finalizarPenaltiComPremioMemoria(
+          partida,
+          usuario,
+          'VITORIA_COMPLETA',
+          novoMult,
+        );
+      }
+
+      return {
+        partida: mapearPartidaPenaltiMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async realizarCashout(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaPenaltiMemoria(comando.usuarioId, comando.partidaId);
+      if (partida.chutes.length < 1) {
+        throw new ErroAplicacao(
+          'Marque ao menos 1 gol antes de sacar.',
+          409,
+          'CASHOUT_INDISPONIVEL',
+        );
+      }
+
+      const multFinal = calcularMultiplicadorPenalti(
+        partida.dificuldade,
+        partida.chutes.length,
+        partida.rtpTeoricoPercentual,
+      );
+
+      return finalizarPenaltiComPremioMemoria(partida, usuario, 'CASHOUT', multFinal);
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaPenaltiRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'PENALTI_MICO',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
   function encerrarCrashMemoria(
     partida: (typeof partidasCrash)[number],
     usuario: UsuarioRegistro,
@@ -3648,6 +4071,7 @@ export function criarBancoMemoriaTeste(
       plinko: repositorioPlinko,
       torre: repositorioTorre,
       roda: repositorioRoda,
+      penalti: repositorioPenalti,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
       financeiro: repositorioFinanceiro,

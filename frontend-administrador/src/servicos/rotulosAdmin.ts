@@ -14,6 +14,7 @@ export const ROTULOS_JOGO: Record<TipoJogo, string> = {
   PLINKO: 'Plinko Mico',
   TORRE_MICO: 'Mico Tower',
   RODA_MICO: 'Roda do Mico',
+  PENALTI_MICO: 'Pênalti do Mico',
   CACA_NIQUEL: 'Caça-Níquel 777',
   ROLETA_EUROPEIA: 'Roleta Europeia',
   DADO_JUSTO: 'Dado Justo',

@@ -11,6 +11,7 @@ import { RepositorioDeposito } from '../modelos/depositoModelo';
 import type { RepositorioFinanceiro } from '../modelos/financeiroModelo';
 import { RepositorioIndicacao } from '../modelos/indicacaoModelo';
 import { RepositorioPlinko } from '../modelos/plinkoModelo';
+import { RepositorioPenalti } from '../modelos/penaltiMicoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
 import { RepositorioSaque } from '../modelos/saqueModelo';
 import { RepositorioRoda } from '../modelos/rodaMicoModelo';
@@ -36,6 +37,7 @@ import { criarDepositoServico } from '../servicos/depositoServico';
 import { criarFinanceiroServico } from '../servicos/financeiroServico';
 import { criarIndicacaoServico } from '../servicos/indicacaoServico';
 import { criarPlinkoServico } from '../servicos/plinkoServico';
+import { criarPenaltiMicoServico } from '../servicos/penaltiMicoServico';
 import { criarRodaMicoServico } from '../servicos/rodaMicoServico';
 import { criarRoletaEuropeiaServico } from '../servicos/roletaEuropeiaServico';
 import { criarSaudeServico, DependenciasSaudeServico } from '../servicos/saudeServico';
@@ -56,6 +58,7 @@ import { criarCrashFogueteRotas } from './crashFogueteRotas';
 import { criarDadoJustoRotas } from './dadoJustoRotas';
 import { criarIndicacaoRotas } from './indicacaoRotas';
 import { criarPlinkoRotas } from './plinkoRotas';
+import { criarPenaltiMicoRotas } from './penaltiMicoRotas';
 import { criarRodaMicoRotas } from './rodaMicoRotas';
 import { criarRoletaEuropeiaRotas } from './roletaEuropeiaRotas';
 import { criarSaudeRotas } from './saudeRotas';
@@ -76,6 +79,7 @@ export interface RepositoriosApi {
   plinko?: RepositorioPlinko;
   torre?: RepositorioTorre;
   roda?: RepositorioRoda;
+  penalti?: RepositorioPenalti;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
   financeiro?: RepositorioFinanceiro;
@@ -126,6 +130,7 @@ export interface DependenciasRotasApi {
   sortearCaminhoPlinko?: (linhas: 8 | 12 | 16) => ('E' | 'D')[];
   sortearArmadilhasTorre?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL' | 'EXTREMO') => number[][];
   sortearSegmentoRoda?: (segmentos: 10 | 20 | 30) => number;
+  sortearDefesasPenalti?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL') => number[][];
 }
 
 /**
@@ -339,6 +344,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
         sortearSegmento: dependencias.sortearSegmentoRoda,
       })
     : null;
+  const penaltiServico = dependencias.repositorios.penalti
+    ? criarPenaltiMicoServico({
+        repositorioPenalti: dependencias.repositorios.penalti,
+        repositorioAuditoria,
+        sortearDefesas: dependencias.sortearDefesasPenalti,
+      })
+    : null;
 
   roteador.use(limitadorGlobal);
 
@@ -433,6 +445,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       '/jogos/roda',
       limitadorJogos,
       criarRodaMicoRotas(rodaServico, autenticacaoObrigatoria),
+    );
+  }
+  if (penaltiServico) {
+    roteador.use(
+      '/jogos/penalti',
+      limitadorJogos,
+      criarPenaltiMicoRotas(penaltiServico, autenticacaoObrigatoria),
     );
   }
 

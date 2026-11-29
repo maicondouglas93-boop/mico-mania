@@ -28,7 +28,8 @@ export type TipoJogoSistema =
   | 'CRASH_FOGUETE'
   | 'PLINKO'
   | 'TORRE_MICO'
-  | 'RODA_MICO';
+  | 'RODA_MICO'
+  | 'PENALTI_MICO';
 
 export interface ConfiguracaoJogoRegistro {
   id: string;

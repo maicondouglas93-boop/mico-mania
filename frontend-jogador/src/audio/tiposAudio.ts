@@ -16,7 +16,8 @@ export type TrilhaMusicaId =
   | 'roleta'
   | 'dado-justo'
   | 'torre'
-  | 'roda';
+  | 'roda'
+  | 'penalti';
 
 export type EfeitoSonoroId =
   | 'ui-clique'
@@ -59,7 +60,8 @@ export type GrupoEfeitosId =
   | 'roleta'
   | 'dado-justo'
   | 'torre'
-  | 'roda';
+  | 'roda'
+  | 'penalti';
 
 export type IdLoopAudio = 'crash-motor' | 'roleta-giro';
 

@@ -17,6 +17,7 @@ import { criarRepositorioDepositoPrisma } from './modelos/depositoModelo';
 import { criarRepositorioFinanceiroPrisma } from './modelos/financeiroModelo';
 import { criarRepositorioIndicacaoPrisma } from './modelos/indicacaoModelo';
 import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
+import { criarRepositorioPenaltiPrisma } from './modelos/penaltiMicoModelo';
 import { criarRepositorioRodaPrisma } from './modelos/rodaMicoModelo';
 import { criarRepositorioRoletaPrisma } from './modelos/roletaModelo';
 import { criarRepositorioSaquePrisma } from './modelos/saqueModelo';
@@ -90,6 +91,7 @@ export interface OpcoesAplicativo {
   sortearCaminhoPlinko?: (linhas: 8 | 12 | 16) => ('E' | 'D')[];
   sortearArmadilhasTorre?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL' | 'EXTREMO') => number[][];
   sortearSegmentoRoda?: (segmentos: 10 | 20 | 30) => number;
+  sortearDefesasPenalti?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL') => number[][];
   obterAgoraMsCrash?: () => number;
 }
 
@@ -115,6 +117,7 @@ function resolverRepositorios(
     plinko: criarRepositorioPlinkoPrisma(prisma),
     torre: criarRepositorioTorrePrisma(prisma),
     roda: criarRepositorioRodaPrisma(prisma),
+    penalti: criarRepositorioPenaltiPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
     financeiro: criarRepositorioFinanceiroPrisma(prisma),
@@ -312,6 +315,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       sortearCaminhoPlinko: opcoes.sortearCaminhoPlinko,
       sortearArmadilhasTorre: opcoes.sortearArmadilhasTorre,
       sortearSegmentoRoda: opcoes.sortearSegmentoRoda,
+      sortearDefesasPenalti: opcoes.sortearDefesasPenalti,
     }),
   );
 

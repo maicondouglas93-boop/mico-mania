@@ -46,6 +46,7 @@ enum TipoJogo {
   PLINKO
   TORRE_MICO
   RODA_MICO
+  PENALTI_MICO
 
   @@map("tipos_jogo")
 }
@@ -87,6 +88,25 @@ enum DificuldadeTorre {
   EXTREMO
 
   @@map("dificuldade_torre")
+}
+
+/// Ciclo de vida de uma partida do Pênalti do Mico (5 cobranças).
+enum StatusPartidaPenalti {
+  EM_ANDAMENTO
+  CASHOUT
+  VITORIA_COMPLETA
+  DERROTA_DEFESA
+
+  @@map("status_partida_penalti")
+}
+
+/// Níveis de dificuldade do Pênalti do Mico.
+enum DificuldadePenalti {
+  FACIL
+  MEDIO
+  DIFICIL
+
+  @@map("dificuldade_penalti")
 }
 
 /// Tipos de chave Pix aceitos nas solicitações de saque manual.
@@ -199,6 +219,7 @@ model Usuario {
   rodadasJogo               RodadaJogo[]
   partidasCampoMinado       PartidaCampoMinado[]
   partidasTorre             PartidaTorre[]
+  partidasPenalti           PartidaPenalti[]
   partidasCrash             PartidaCrash[]
   depositosPix              DepositoPix[]
   codigosRecuperacao        CodigoRecuperacaoSenha[] @relation("CodigosRecuperacaoUsuario")
@@ -430,6 +451,34 @@ model PartidaTorre {
   @@index([usuarioId, status])
   @@index([usuarioId, criadoEm])
   @@map("partidas_torre")
+}
+
+/// Partida persistida do Pênalti do Mico (5 cobranças) com compromisso SHA-256 pré-rodada.
+model PartidaPenalti {
+  id                   String               @id @default(uuid())
+  usuarioId            String               @map("usuario_id")
+  status               StatusPartidaPenalti @default(EM_ANDAMENTO)
+  dificuldade          DificuldadePenalti
+  valorApostado        Decimal              @map("valor_apostado") @db.Decimal(18, 2)
+  defesasJson          Json                 @map("defesas_json")
+  chutesJson           Json                 @map("chutes_json")
+  alvoDefendido        Int?                 @map("alvo_defendido")
+  sementeVerificacao   String               @map("semente_verificacao")
+  hashPartida          String               @map("hash_partida")
+  rtpTeoricoPercentual Decimal              @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  margemCasaPercentual Decimal              @map("margem_casa_percentual") @db.Decimal(7, 4)
+  multiplicadorAtual   Decimal              @default(1.0000) @map("multiplicador_atual") @db.Decimal(10, 4)
+  valorPremio          Decimal              @default(0.00) @map("valor_premio") @db.Decimal(18, 2)
+  chaveIdempotencia    String               @unique @map("chave_idempotencia")
+  rodadaJogoId         String?              @unique @map("rodada_jogo_id")
+  criadoEm             DateTime             @default(now()) @map("criado_em")
+  encerradaEm          DateTime?            @map("encerrada_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, status])
+  @@index([usuarioId, criadoEm])
+  @@map("partidas_penalti")
 }
 
 /// Partida persistida do Crash Foguete com compromisso SHA-256 pré-voo.

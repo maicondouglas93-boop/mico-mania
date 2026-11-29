@@ -227,3 +227,24 @@ export function tocarPortaTorre(andarAtual: number): void {
 export function tocarArmadilhaTorre(): void {
   gerenciadorAudio.tocarEfeito('torre-armadilha', { throttleMs: 250 });
 }
+
+// ---------- Pênalti do Mico ----------
+
+export function tocarChutePenalti(): void {
+  gerenciadorAudio.tocarEfeito('plinko-soltar', {
+    playbackRate: 0.92,
+    throttleMs: 80,
+  });
+}
+
+export function tocarGolPenalti(golsMarcados: number): void {
+  const rate = 0.96 + Math.min(4, Math.max(0, golsMarcados - 1)) * 0.08;
+  gerenciadorAudio.tocarEfeito('minas-gema', {
+    playbackRate: rate,
+    throttleMs: 90,
+  });
+}
+
+export function tocarDefesaPenalti(): void {
+  gerenciadorAudio.tocarEfeito('torre-armadilha', { throttleMs: 250 });
+}

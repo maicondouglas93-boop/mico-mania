@@ -81,6 +81,12 @@ export const CATALOGO_MUSICAS: Record<TrilhaMusicaId, DefinicaoTrilhaMusica> = {
     url: '/audio/musicas/caca-niquel.mp3',
     ganhoBase: 0.62,
   },
+  penalti: {
+    id: 'penalti',
+    rotulo: 'Estádio Mico Mania',
+    url: '/audio/musicas/crash.mp3',
+    ganhoBase: 0.58,
+  },
 };
 
 export interface DefinicaoEfeitoSonoro {
@@ -151,6 +157,13 @@ export const GRUPOS_EFEITOS: Record<GrupoEfeitosId, readonly EfeitoSonoroId[]> =
   'dado-justo': ['dado-rolar', 'dado-pouso'],
   torre: ['torre-porta', 'torre-armadilha'],
   roda: ['roleta-giro', 'roleta-tick', 'slot-parada', 'slot-bonus'],
+  penalti: [
+    'plinko-soltar',
+    'torre-porta',
+    'torre-armadilha',
+    'minas-gema',
+    'slot-bonus',
+  ],
 };
 
 const ROTAS_TRILHA: Array<[string, TrilhaMusicaId]> = [
@@ -163,6 +176,7 @@ const ROTAS_TRILHA: Array<[string, TrilhaMusicaId]> = [
   ['/jogos/dado-justo', 'dado-justo'],
   ['/jogos/torre', 'torre'],
   ['/jogos/roda', 'roda'],
+  ['/jogos/penalti', 'penalti'],
 ];
 
 export function resolverTrilhaPorRota(pathname: string | null): TrilhaMusicaId {

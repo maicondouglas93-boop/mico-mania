@@ -1471,3 +1471,161 @@ export function listarHistoricoRoda(
     { token },
   );
 }
+
+// ============================================================================
+// Pênalti do Mico (5 cobranças • 5 cantos • 3 níveis de dificuldade)
+// ============================================================================
+
+export type DificuldadePenalti = 'FACIL' | 'MEDIO' | 'DIFICIL';
+export type StatusPartidaPenalti =
+  | 'EM_ANDAMENTO'
+  | 'CASHOUT'
+  | 'VITORIA_COMPLETA'
+  | 'DERROTA_DEFESA';
+
+export interface TabelaDificuldadePenalti {
+  dificuldade: DificuldadePenalti;
+  alvos: number;
+  defesas: number;
+  gols: number;
+  multiplicadores: number[];
+}
+
+export interface RegrasPenalti {
+  jogo: 'PENALTI_MICO';
+  nomeExibicao: string;
+  descricaoRegras: string;
+  totalChutes: number;
+  totalAlvos: number;
+  alvosRotulos: string[];
+  moeda: 'BRL';
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+  };
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  rng: string;
+  dificuldades: TabelaDificuldadePenalti[];
+}
+
+export interface PartidaPenaltiPublica {
+  id: string;
+  usuarioId: string;
+  status: StatusPartidaPenalti;
+  dificuldade: DificuldadePenalti;
+  alvos: number;
+  valorApostado: number;
+  chutes: number[];
+  golsMarcados: number;
+  alvoDefendido: number | null;
+  defesasReveladas: number[][];
+  defesas: number[][] | null;
+  sementeVerificacao: string | null;
+  hashPartida: string;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  multiplicadorAtual: number;
+  proximoMultiplicador: number | null;
+  valorPremioAtual: number;
+  chaveIdempotencia: string;
+  criadoEm: string;
+  encerradaEm: string | null;
+}
+
+export interface RodadaPenaltiRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'PENALTI_MICO';
+  valorApostado: number;
+  multiplicadorAplicado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  entradaAposta: {
+    valorApostado: number;
+    dificuldade: DificuldadePenalti;
+  };
+  resultadoSorteio: {
+    ganhou: boolean;
+    status: Exclude<StatusPartidaPenalti, 'EM_ANDAMENTO'>;
+    dificuldade: DificuldadePenalti;
+    golsMarcados: number;
+    chutes: number[];
+    defesas: number[][];
+    alvoDefendido: number | null;
+    hashPartida: string;
+    sementeVerificacao: string;
+  };
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoAcaoPenalti {
+  partida: PartidaPenaltiPublica;
+  rodada: RodadaPenaltiRegistro | null;
+  saldo: ResumoSaldo;
+  idempotente?: boolean;
+}
+
+export function obterRegrasPenalti(): Promise<RegrasPenalti> {
+  return requisitar('/api/jogos/penalti/regras');
+}
+
+export function obterPartidaAtivaPenalti(
+  token: string,
+): Promise<{ partida: PartidaPenaltiPublica | null }> {
+  return requisitar('/api/jogos/penalti/ativa', { token });
+}
+
+export function iniciarPenalti(
+  token: string,
+  dados: {
+    valorApostado: number;
+    dificuldade: DificuldadePenalti;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoAcaoPenalti> {
+  return requisitar('/api/jogos/penalti/iniciar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function chutarPenalti(
+  token: string,
+  dados: {
+    partidaId?: string;
+    alvo: number;
+  },
+): Promise<ResultadoAcaoPenalti> {
+  return requisitar('/api/jogos/penalti/chutar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function sacarPenalti(
+  token: string,
+  dados: {
+    partidaId?: string;
+  } = {},
+): Promise<ResultadoAcaoPenalti> {
+  return requisitar('/api/jogos/penalti/sacar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoPenalti(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaPenaltiRegistro>> {
+  return requisitar(
+    `/api/jogos/penalti/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}

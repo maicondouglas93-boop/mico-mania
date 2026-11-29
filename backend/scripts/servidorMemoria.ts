@@ -10,6 +10,7 @@ import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { paraCentavos } from '../src/utilitarios/moeda';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
+import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
 import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
@@ -245,6 +246,22 @@ async function iniciarServidorMemoria(): Promise<void> {
       apostaMinimaCentavos: Math.round(regrasRoda.limitesAposta.minima * 100),
       apostaMaximaCentavos: Math.round(regrasRoda.limitesAposta.maxima * 100),
       parametros: regrasRoda as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('PENALTI_MICO')) {
+    const regrasPenalti = obterRegrasPenalti();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'PENALTI_MICO',
+      nomeExibicao: regrasPenalti.nomeExibicao,
+      descricaoRegras: regrasPenalti.descricaoRegras,
+      rtpTeoricoPercentual: regrasPenalti.rtpTeoricoPercentual,
+      margemCasaPercentual: regrasPenalti.margemCasaPercentual,
+      apostaMinimaCentavos: Math.round(regrasPenalti.limitesAposta.minima * 100),
+      apostaMaximaCentavos: Math.round(regrasPenalti.limitesAposta.maxima * 100),
+      parametros: regrasPenalti as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });

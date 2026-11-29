@@ -168,6 +168,7 @@ export default function PaginaRodadasAdmin() {
           <option value="PLINKO">Plinko Mico</option>
           <option value="TORRE_MICO">Mico Tower</option>
           <option value="RODA_MICO">Roda do Mico</option>
+          <option value="PENALTI_MICO">Pênalti do Mico</option>
           <option value="CAMPO_MINADO">Campo Minado 5×5</option>
           <option value="CACA_NIQUEL">Caça-Níquel 777</option>
           <option value="ROLETA_EUROPEIA">Roleta Europeia</option>
