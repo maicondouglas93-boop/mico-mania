@@ -5,12 +5,14 @@ import { usePathname } from 'next/navigation';
 import React from 'react';
 import { Gift, Home, Share2, User, Wallet } from 'lucide-react';
 import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
+import { useModalDeposito } from '@/contextos/ModalDepositoContexto';
 import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 export function BarraInferior() {
   const caminhoAtual = usePathname();
   const { usuario } = useAutenticacao();
+  const { aberto: depositoAberto, abrirModalDeposito } = useModalDeposito();
 
   const ehLobby = caminhoAtual === '/';
   const hrefPerfil = usuario ? '/perfil' : '/entrar';
@@ -66,19 +68,22 @@ export function BarraInferior() {
           <Share2 className="h-6 w-6" aria-hidden="true" />
         </Link>
 
-        <Link
-          href="/carteira"
-          onClick={() => tocarCliqueBotao()}
+        <button
+          type="button"
+          onClick={() => {
+            tocarCliqueBotao();
+            abrirModalDeposito();
+          }}
           className={cn(
             'flex min-w-[56px] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition',
-            caminhoAtual.startsWith('/carteira')
+            depositoAberto || caminhoAtual.startsWith('/carteira')
               ? 'font-semibold text-[#01DA7F]'
               : 'text-white/50 hover:text-white',
           )}
         >
           <Wallet className="h-5 w-5" aria-hidden="true" />
           <span>Depósito</span>
-        </Link>
+        </button>
 
         <Link
           href={hrefPerfil}

@@ -9,6 +9,7 @@ import {
   ProvedorNotificacoes,
 } from '@/componentes/ui/indice';
 import { ProvedorAutenticacao } from '@/contextos/AutenticacaoContexto';
+import { ProvedorModalDeposito } from '@/contextos/ModalDepositoContexto';
 import { ProvedorPwa } from '@/contextos/PwaContexto';
 import { ProvedorAudio } from '@/audio/AudioContexto';
 
@@ -91,12 +92,14 @@ export default function LayoutRaiz({
             <ProvedorAutenticacao>
               <ProvedorAudio>
                 <ProvedorPwa>
-                  <BarraNavegacao />
-                  <BannerInstalarPwa />
-                  <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 pb-24 sm:px-4 sm:py-6 sm:pb-24">
-                    {children}
-                  </main>
-                  <BarraInferior />
+                  <ProvedorModalDeposito>
+                    <BarraNavegacao />
+                    <BannerInstalarPwa />
+                    <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 pb-24 sm:px-4 sm:py-6 sm:pb-24">
+                      {children}
+                    </main>
+                    <BarraInferior />
+                  </ProvedorModalDeposito>
                 </ProvedorPwa>
               </ProvedorAudio>
             </ProvedorAutenticacao>

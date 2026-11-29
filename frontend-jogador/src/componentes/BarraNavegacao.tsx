@@ -35,6 +35,7 @@ import { Botao, classesBotao, Esqueleto } from '@/componentes/ui/indice';
 import { useAudio } from '@/audio/AudioContexto';
 import { PainelAudio } from '@/componentes/PainelAudio';
 import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
+import { useModalDeposito } from '@/contextos/ModalDepositoContexto';
 import { usePwa } from '@/contextos/PwaContexto';
 import { formatarBrl } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
@@ -97,10 +98,22 @@ const JOGOS_DRAWER = [
   },
 ];
 
-const ATALHOS_DRAWER = [
+const ATALHOS_DRAWER: {
+  href: string;
+  rotulo: string;
+  icone: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  destaque: boolean;
+  acao?: 'deposito';
+}[] = [
   { href: '/indicacoes', rotulo: 'Indique & Ganhe', icone: Gift, destaque: true },
   { href: '/seguranca', rotulo: 'Segurança & Senha', icone: ShieldCheck, destaque: false },
-  { href: '/carteira', rotulo: 'Depósito Pix', icone: QrCode, destaque: false },
+  {
+    href: '/carteira',
+    rotulo: 'Depósito Pix',
+    icone: QrCode,
+    destaque: false,
+    acao: 'deposito',
+  },
   { href: '/carteira', rotulo: 'Saque Pix', icone: ArrowDownToLine, destaque: false },
   { href: '/jogos/tigre-da-sorte', rotulo: 'Tigre 3×3', icone: Flame, destaque: false },
   { href: '/jogos/crash', rotulo: 'Crash Foguete', icone: Rocket, destaque: false },
@@ -120,6 +133,7 @@ function obterIniciais(nomeCompleto: string): string {
 export function BarraNavegacao() {
   const caminhoAtual = usePathname();
   const { usuario, carregando, sair } = useAutenticacao();
+  const { abrirModalDeposito } = useModalDeposito();
   const { preferencias, alternarSomGeral } = useAudio();
   const {
     instalado: appInstalado,
@@ -260,15 +274,18 @@ export function BarraNavegacao() {
                   </div>
                 </Link>
 
-                <Link
-                  href="/carteira"
+                <button
+                  type="button"
                   aria-label="Depositar via Pix"
-                  onClick={() => tocarCliqueBotao()}
+                  onClick={() => {
+                    tocarCliqueBotao();
+                    abrirModalDeposito();
+                  }}
                   className="inline-flex h-7 items-center gap-1 rounded-md bg-[#01DA7F] px-2.5 text-xs font-extrabold text-[#090F1F] transition hover:brightness-105"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Pix</span>
-                </Link>
+                </button>
 
                 {deltaSaldo && (
                   <span
@@ -467,6 +484,31 @@ export function BarraNavegacao() {
                 <div className="grid grid-cols-2 gap-2">
                   {ATALHOS_DRAWER.map((item) => {
                     const Icone = item.icone;
+                    const classeAtalho = cn(
+                      'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition',
+                      item.destaque
+                        ? 'border-[#01DA7F]/50 bg-[#01DA7F]/15 text-[#3EFFAE]'
+                        : 'border-[#34414D] bg-[#29353D] text-white/90 hover:border-[#01DA7F]',
+                    );
+
+                    if (item.acao === 'deposito') {
+                      return (
+                        <button
+                          key={`${item.href}-${item.rotulo}`}
+                          type="button"
+                          onClick={() => {
+                            tocarCliqueBotao();
+                            setMenuAberto(false);
+                            abrirModalDeposito();
+                          }}
+                          className={classeAtalho}
+                        >
+                          <Icone className="h-4 w-4 shrink-0 text-[#01DA7F]" aria-hidden={true} />
+                          <span className="truncate">{item.rotulo}</span>
+                        </button>
+                      );
+                    }
+
                     return (
                       <Link
                         key={`${item.href}-${item.rotulo}`}
@@ -475,14 +517,9 @@ export function BarraNavegacao() {
                           tocarCliqueBotao();
                           setMenuAberto(false);
                         }}
-                        className={cn(
-                          'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition',
-                          item.destaque
-                            ? 'border-[#01DA7F]/50 bg-[#01DA7F]/15 text-[#3EFFAE]'
-                            : 'border-[#34414D] bg-[#29353D] text-white/90 hover:border-[#01DA7F]',
-                        )}
+                        className={classeAtalho}
                       >
-                        <Icone className="h-4 w-4 shrink-0 text-[#01DA7F]" aria-hidden="true" />
+                        <Icone className="h-4 w-4 shrink-0 text-[#01DA7F]" aria-hidden={true} />
                         <span className="truncate">{item.rotulo}</span>
                       </Link>
                     );
@@ -555,11 +592,12 @@ export function BarraNavegacao() {
 
                 {usuario ? (
                   <>
-                    <Link
-                      href="/carteira"
+                    <button
+                      type="button"
                       onClick={() => {
                         tocarCliqueBotao();
                         setMenuAberto(false);
+                        abrirModalDeposito();
                       }}
                       className={classesBotao({
                         variante: 'primario',
@@ -569,7 +607,7 @@ export function BarraNavegacao() {
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" />
                       Depositar via Pix
-                    </Link>
+                    </button>
 
                     <Botao
                       variante="perigo"

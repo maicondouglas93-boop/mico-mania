@@ -7,6 +7,7 @@ import { ArrowLeft, History, Plus } from 'lucide-react';
 import { PainelAudio } from '@/componentes/PainelAudio';
 import { Badge, Esqueleto, Modal } from '@/componentes/ui/indice';
 import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
+import { useModalDeposito } from '@/contextos/ModalDepositoContexto';
 import { formatarBrl } from '@/servicos/formatacao';
 import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
@@ -35,6 +36,7 @@ export function ModalPalcoJogo({
   children,
 }: PropsModalPalcoJogo) {
   const { usuario, carregando } = useAutenticacao();
+  const { abrirModalDeposito } = useModalDeposito();
   const [auxiliarAberto, setAuxiliarAberto] = useState(false);
   const [deltaSaldo, setDeltaSaldo] = useState<{
     valor: number;
@@ -173,15 +175,18 @@ export function ModalPalcoJogo({
                     </span>
                   </Link>
 
-                  <Link
-                    href="/carteira"
+                  <button
+                    type="button"
                     aria-label="Depositar via Pix"
-                    onClick={() => tocarCliqueBotao()}
+                    onClick={() => {
+                      tocarCliqueBotao();
+                      abrirModalDeposito();
+                    }}
                     className="inline-flex h-6 items-center gap-0.5 rounded-md bg-[#01DA7F] px-1.5 text-[10px] font-extrabold text-[#090F1F] transition hover:brightness-105 sm:h-7 sm:px-2 sm:text-xs"
                   >
                     <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>Pix</span>
-                  </Link>
+                  </button>
 
                   {deltaSaldo && (
                     <span

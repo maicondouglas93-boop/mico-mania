@@ -18,6 +18,7 @@ import {
   Disc3,
   X,
 } from 'lucide-react';
+import { useModalDeposito } from '@/contextos/ModalDepositoContexto';
 import {
   ConfiguracaoIndicacaoPublica,
   obterConfiguracaoIndicacaoPublica,
@@ -120,6 +121,7 @@ const JOGOS_CATALOGO: JogoCatalogo[] = [
 const CHAVE_FAVORITOS = 'mico_mania_favoritos_v1';
 
 export default function PaginaLobby() {
+  const { abrirModalDeposito } = useModalDeposito();
   const [configIndicacao, setConfigIndicacao] =
     useState<ConfiguracaoIndicacaoPublica | null>(null);
   const [slideAtivo, setSlideAtivo] = useState(0);
@@ -330,10 +332,13 @@ export default function PaginaLobby() {
           </span>
         </Link>
 
-        <Link
-          href="/carteira"
-          onClick={() => tocarCliqueBotao()}
-          className="flex items-center justify-between gap-2 rounded-xl border border-[#34414D] bg-gradient-to-br from-[#29353D] via-[#165C3F]/80 to-[#79AF0A]/75 p-3 transition hover:brightness-105"
+        <button
+          type="button"
+          onClick={() => {
+            tocarCliqueBotao();
+            abrirModalDeposito();
+          }}
+          className="flex items-center justify-between gap-2 rounded-xl border border-[#34414D] bg-gradient-to-br from-[#29353D] via-[#165C3F]/80 to-[#79AF0A]/75 p-3 text-left transition hover:brightness-105"
         >
           <div className="min-w-0">
             <span className="block text-[10px] font-bold uppercase tracking-wider text-[#3EFFAE]">
@@ -346,7 +351,7 @@ export default function PaginaLobby() {
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#090F1F]/35 text-[#01DA7F]">
             <Sparkles className="h-5 w-5" aria-hidden="true" />
           </span>
-        </Link>
+        </button>
       </div>
 
       {/* 3. Faixa de Avisos (Marquee) + Botão Busca */}
@@ -421,9 +426,12 @@ export default function PaginaLobby() {
           <span>Indique</span>
         </Link>
 
-        <Link
-          href="/carteira"
-          onClick={() => tocarCliqueBotao()}
+        <button
+          type="button"
+          onClick={() => {
+            tocarCliqueBotao();
+            abrirModalDeposito();
+          }}
           className="row-span-2 flex flex-col items-center justify-center gap-1 rounded-xl bg-gradient-to-b from-[#01DA7F] to-[#9BE308] p-3 text-center text-[#090F1F] shadow-[0_8px_20px_-8px_rgba(1,218,127,0.5)] transition hover:brightness-105"
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#090F1F]/15">
@@ -431,7 +439,7 @@ export default function PaginaLobby() {
           </span>
           <span className="text-xs font-extrabold">Depósito</span>
           <span className="text-[10px] font-bold opacity-80">Instantâneo</span>
-        </Link>
+        </button>
 
         <Link
           href="/indicacoes"

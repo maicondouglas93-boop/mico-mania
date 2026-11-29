@@ -43,6 +43,7 @@ import {
   useNotificacoes,
 } from '@/componentes/ui/indice';
 import { useAutenticacao } from '@/contextos/AutenticacaoContexto';
+import { useModalDeposito } from '@/contextos/ModalDepositoContexto';
 import { usePwa } from '@/contextos/PwaContexto';
 import {
   DepositoPix,
@@ -100,6 +101,7 @@ function formatarCpf(cpf: string | null, visivel: boolean): string {
 export default function PaginaPerfilJogador() {
   const roteador = useRouter();
   const { usuario, token, carregando, sair, recarregarPerfil } = useAutenticacao();
+  const { abrirModalDeposito } = useModalDeposito();
   const { notificar } = useNotificacoes();
   const {
     preferencias,
@@ -341,9 +343,12 @@ export default function PaginaPerfilJogador() {
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <Link
-                href="/carteira"
-                onClick={() => tocarCliqueBotao()}
+              <button
+                type="button"
+                onClick={() => {
+                  tocarCliqueBotao();
+                  abrirModalDeposito();
+                }}
                 className={classesBotao({
                   variante: 'primario',
                   tamanho: 'sm',
@@ -352,7 +357,7 @@ export default function PaginaPerfilJogador() {
               >
                 <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                 Depositar
-              </Link>
+              </button>
               <Link
                 href="/carteira"
                 onClick={() => tocarCliqueBotao()}
