@@ -51,11 +51,33 @@ export const esquemaWebhookMercadoPago = z
   })
   .passthrough();
 
+export const esquemaWebhookInfinitePay = z
+  .object({
+    order_nsu: z.string().optional(),
+    invoice_slug: z.string().optional(),
+    slug: z.string().optional(),
+    transaction_nsu: z.string().optional(),
+    amount: z.union([z.number(), z.string()]).optional(),
+    paid_amount: z.union([z.number(), z.string()]).optional(),
+    installments: z.union([z.number(), z.string()]).optional(),
+    capture_method: z.string().optional(),
+    receipt_url: z.string().optional(),
+  })
+  .passthrough();
+
+export const esquemaVerificarDepositoBody = z
+  .object({
+    transactionNsu: z.string().trim().max(150).optional(),
+    slug: z.string().trim().max(150).optional(),
+  })
+  .optional();
+
 type CorpoGerarDeposito = z.infer<typeof esquemaGerarDepositoPix>;
 type FiltroDepositosQuery = z.infer<typeof esquemaFiltroDepositos>;
 type CorpoWebhookAsaas = z.infer<typeof esquemaWebhookAsaas>;
 type ParametroIdUuid = z.infer<typeof esquemaParametroIdUuid>;
 type CorpoWebhookMercadoPago = z.infer<typeof esquemaWebhookMercadoPago>;
+type CorpoWebhookInfinitePay = z.infer<typeof esquemaWebhookInfinitePay>;
 
 /**
  * Cria o controlador HTTP para depósitos Pix (Mercado Pago / Asaas) e recepção de webhooks.
@@ -73,14 +95,17 @@ export function criarDepositoControlador(depositoServico: DepositoServico) {
     },
 
     async verificarDepositoJogador(
-      _requisicao: Request,
+      requisicao: Request,
       resposta: Response,
     ): Promise<void> {
       const { usuarioId } = obterUsuarioAutenticado(resposta);
       const { id } = obterParametrosValidados<ParametroIdUuid>(resposta);
+      const parsedBody = esquemaVerificarDepositoBody.safeParse(requisicao.body);
+      const extras = parsedBody.success ? parsedBody.data : undefined;
       const resultado = await depositoServico.verificarDepositoJogador(
         usuarioId,
         id,
+        extras,
       );
       resposta.status(200).json(resultado);
     },
@@ -146,6 +171,22 @@ export function criarDepositoControlador(depositoServico: DepositoServico) {
         xRequestId,
         dataIdQuery,
         tipoQuery,
+        payload,
+      });
+      resposta.status(200).json(resultado);
+    },
+
+    async receberWebhookInfinitePay(
+      requisicao: Request,
+      resposta: Response,
+    ): Promise<void> {
+      const query = requisicao.query as Record<string, unknown>;
+      const tokenHeader = requisicao.header('x-infinitepay-token') ?? '';
+      const tokenQuery = typeof query.token === 'string' ? query.token : '';
+      const payload = obterCorpoValidado<CorpoWebhookInfinitePay>(resposta);
+
+      const resultado = await depositoServico.processarWebhookInfinitePay({
+        tokenRecebido: tokenHeader || tokenQuery,
         payload,
       });
       resposta.status(200).json(resultado);

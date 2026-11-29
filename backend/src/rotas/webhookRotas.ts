@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   criarDepositoControlador,
   esquemaWebhookAsaas,
+  esquemaWebhookInfinitePay,
   esquemaWebhookMercadoPago,
 } from '../controladores/depositoControlador';
 import { validarRequisicao } from '../intermediarios/validarRequisicao';
@@ -24,6 +25,12 @@ export function criarWebhookRotas(depositoServico: DepositoServico): Router {
     '/mercadopago',
     validarRequisicao({ corpo: esquemaWebhookMercadoPago }),
     controlador.receberWebhookMercadoPago,
+  );
+
+  roteador.post(
+    '/infinitepay',
+    validarRequisicao({ corpo: esquemaWebhookInfinitePay }),
+    controlador.receberWebhookInfinitePay,
   );
 
   return roteador;

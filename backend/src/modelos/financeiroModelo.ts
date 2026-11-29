@@ -267,7 +267,12 @@ export function consolidarResumoFinanceiro(
         data: dep.dataEvento.toISOString(),
         direcao: 'ENTRADA',
         origem: 'DEPOSITO_PIX',
-        categoria: dep.provedor === 'MERCADOPAGO' ? 'Mercado Pago Pix' : 'Asaas Pix',
+        categoria:
+          dep.provedor === 'MERCADOPAGO'
+            ? 'Mercado Pago Pix'
+            : dep.provedor === 'INFINITEPAY'
+              ? 'InfinitePay Checkout'
+              : 'Asaas Pix',
         descricao: 'Depósito Pix confirmado',
         valor: deCentavos(dep.valorCentavos),
         usuarioNome: dep.usuarioNome,

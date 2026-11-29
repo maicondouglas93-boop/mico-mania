@@ -23,6 +23,7 @@ import { criarRepositorioSessaoMemoria, RepositorioSessao } from '../modelos/ses
 import { RepositorioTigreDaSorte } from '../modelos/tigreDaSorteModelo';
 import { RepositorioUsuario } from '../modelos/usuarioModelo';
 import { ClienteAsaas } from '../servicos/asaasCliente';
+import { ClienteInfinitePay } from '../servicos/infinitePayCliente';
 import { ClienteMercadoPago } from '../servicos/mercadoPagoCliente';
 import { criarAuditoriaServico } from '../servicos/auditoriaServico';
 import { criarAutenticacaoServico } from '../servicos/autenticacaoServico';
@@ -98,10 +99,13 @@ export interface DependenciasRotasApi {
   /** Marca o cookie de sessão como Secure (obrigatório em produção/HTTPS). */
   cookieSeguro?: boolean;
   duracaoSessaoDias?: number;
-  provedorDeposito?: 'mercadopago' | 'asaas';
+  provedorDeposito?: 'mercadopago' | 'asaas' | 'infinitepay';
   clienteMercadoPago?: ClienteMercadoPago;
   mercadoPagoWebhookSecret?: string;
   mercadoPagoDescricaoPix?: string;
+  clienteInfinitePay?: ClienteInfinitePay;
+  infinitePayWebhookToken?: string;
+  descricaoInfinitePay?: string;
   clienteAsaas: ClienteAsaas;
   asaasWebhookToken: string;
   limitesRequisicoes?: OpcoesLimitesRequisicoes;
@@ -215,6 +219,9 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
     clienteMercadoPago: dependencias.clienteMercadoPago,
     mercadoPagoWebhookSecret: dependencias.mercadoPagoWebhookSecret,
     descricaoPixMercadoPago: dependencias.mercadoPagoDescricaoPix,
+    clienteInfinitePay: dependencias.clienteInfinitePay,
+    infinitePayWebhookToken: dependencias.infinitePayWebhookToken,
+    descricaoInfinitePay: dependencias.descricaoInfinitePay,
     clienteAsaas: dependencias.clienteAsaas,
     asaasWebhookToken: dependencias.asaasWebhookToken,
   });

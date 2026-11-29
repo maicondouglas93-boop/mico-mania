@@ -14,7 +14,7 @@ export type StatusDepositoSistema =
   | 'CANCELADO'
   | 'ESTORNADO';
 
-export type ProvedorDepositoSistema = 'MERCADOPAGO' | 'ASAAS';
+export type ProvedorDepositoSistema = 'MERCADOPAGO' | 'ASAAS' | 'INFINITEPAY';
 
 export interface DepositoPixRegistro {
   id: string;
@@ -41,8 +41,8 @@ export interface ComandoCriarDeposito {
   asaasCobrancaId: string;
   asaasClienteId: string;
   valorCentavos: number;
-  pixCopiaECola: string;
-  qrCodeBase64: string;
+  pixCopiaECola: string | null;
+  qrCodeBase64: string | null;
   ticketUrl?: string | null;
   expiraEm: Date | null;
   chaveIdempotencia: string;
@@ -93,7 +93,9 @@ export interface RepositorioDeposito {
 }
 
 function normalizarProvedorDeposito(valor?: string | null): ProvedorDepositoSistema {
-  return valor === 'MERCADOPAGO' ? 'MERCADOPAGO' : 'ASAAS';
+  if (valor === 'MERCADOPAGO') return 'MERCADOPAGO';
+  if (valor === 'INFINITEPAY') return 'INFINITEPAY';
+  return 'ASAAS';
 }
 
 function mapearDepositoPrisma(registro: DepositoPrisma): DepositoPixRegistro {
@@ -269,7 +271,11 @@ export function criarRepositorioDepositoPrisma(
           (deposito as DepositoPrisma & { provedor?: string | null }).provedor,
         );
         const prefixoProvedor =
-          provedor === 'MERCADOPAGO' ? 'mercadopago' : 'asaas';
+          provedor === 'MERCADOPAGO'
+            ? 'mercadopago'
+            : provedor === 'INFINITEPAY'
+              ? 'infinitepay'
+              : 'asaas';
 
         await tx.lancamentoLedger.create({
           data: {

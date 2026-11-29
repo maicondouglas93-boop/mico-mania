@@ -131,7 +131,7 @@ export type StatusDepositoPix =
   | 'CANCELADO'
   | 'ESTORNADO';
 
-export type ProvedorDepositoPix = 'MERCADOPAGO' | 'ASAAS';
+export type ProvedorDepositoPix = 'MERCADOPAGO' | 'ASAAS' | 'INFINITEPAY';
 
 export interface DepositoPix {
   id: string;
@@ -763,6 +763,7 @@ export function gerarDepositoPix(
 export function verificarDepositoPix(
   token: string,
   depositoId: string,
+  dados?: { transactionNsu?: string; slug?: string },
 ): Promise<{
   acao: string;
   deposito: DepositoPix;
@@ -771,6 +772,7 @@ export function verificarDepositoPix(
   return requisitar(`/api/carteira/depositos/${encodeURIComponent(depositoId)}/verificar`, {
     metodo: 'POST',
     token,
+    corpo: dados,
   });
 }
 

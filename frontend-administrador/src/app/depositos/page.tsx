@@ -77,7 +77,11 @@ export default function PaginaDepositosAdmin() {
       ],
       depositos.map((d) => [
         formatarDataHora(d.criadoEm),
-        d.provedor === 'MERCADOPAGO' ? 'Mercado Pago' : 'Asaas',
+        d.provedor === 'MERCADOPAGO'
+          ? 'Mercado Pago'
+          : d.provedor === 'INFINITEPAY'
+            ? 'InfinitePay'
+            : 'Asaas',
         d.usuarioId,
         d.provedorPagamentoId ?? d.asaasCobrancaId,
         ROTULOS_STATUS_DEPOSITO[d.status],
@@ -194,10 +198,16 @@ export default function PaginaDepositosAdmin() {
                       className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
                         d.provedor === 'MERCADOPAGO'
                           ? 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30'
-                          : 'bg-stone-800 text-stone-300 ring-1 ring-stone-700'
+                          : d.provedor === 'INFINITEPAY'
+                            ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30'
+                            : 'bg-stone-800 text-stone-300 ring-1 ring-stone-700'
                       }`}
                     >
-                      {d.provedor === 'MERCADOPAGO' ? 'Mercado Pago' : 'Asaas'}
+                      {d.provedor === 'MERCADOPAGO'
+                        ? 'Mercado Pago'
+                        : d.provedor === 'INFINITEPAY'
+                          ? 'InfinitePay'
+                          : 'Asaas'}
                     </span>
                   </td>
                   <td className="py-2.5 pr-3 font-mono text-[11px] text-stone-300">

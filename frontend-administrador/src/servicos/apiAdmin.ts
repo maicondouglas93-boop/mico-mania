@@ -194,7 +194,7 @@ export type StatusDepositoPix =
 export interface DepositoPixAdmin {
   id: string;
   usuarioId: string;
-  provedor?: 'MERCADOPAGO' | 'ASAAS';
+  provedor?: 'MERCADOPAGO' | 'ASAAS' | 'INFINITEPAY';
   provedorPagamentoId?: string;
   asaasCobrancaId: string;
   asaasClienteId: string;

@@ -1701,7 +1701,12 @@ export function criarBancoMemoriaTeste(
       deposito.confirmadoEm = agora;
       deposito.atualizadoEm = agora;
 
-      const prefixo = deposito.provedor === 'MERCADOPAGO' ? 'mercadopago' : 'asaas';
+      const prefixo =
+        deposito.provedor === 'MERCADOPAGO'
+          ? 'mercadopago'
+          : deposito.provedor === 'INFINITEPAY'
+            ? 'infinitepay'
+            : 'asaas';
 
       lancamentos.push({
         id: randomUUID(),

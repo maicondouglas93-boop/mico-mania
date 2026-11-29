@@ -14,6 +14,7 @@ import {
   ClienteMercadoPago,
   verificarAssinaturaWebhookMercadoPago,
 } from './mercadoPagoCliente';
+import { ClienteInfinitePay } from './infinitePayCliente';
 
 export const VALOR_MINIMO_DEPOSITO_CENTAVOS = 2_000; // R$ 20,00
 export const VALOR_MAXIMO_DEPOSITO_CENTAVOS = 500_000; // R$ 5.000,00
@@ -22,10 +23,13 @@ export interface DependenciasDepositoServico {
   repositorioDeposito: RepositorioDeposito;
   repositorioUsuario: RepositorioUsuario;
   repositorioIndicacao?: RepositorioIndicacao;
-  provedorAtivo?: 'mercadopago' | 'asaas';
+  provedorAtivo?: 'mercadopago' | 'asaas' | 'infinitepay';
   clienteMercadoPago?: ClienteMercadoPago;
   mercadoPagoWebhookSecret?: string;
   descricaoPixMercadoPago?: string;
+  clienteInfinitePay?: ClienteInfinitePay;
+  infinitePayWebhookToken?: string;
+  descricaoInfinitePay?: string;
   clienteAsaas: ClienteAsaas;
   asaasWebhookToken: string;
 }
@@ -83,9 +87,14 @@ export interface DepositoServico {
   processarWebhookMercadoPago(
     entrada: EntradaWebhookMercadoPago,
   ): Promise<RespostaWebhookAsaas>;
+  processarWebhookInfinitePay(entrada: {
+    tokenRecebido?: string;
+    payload: Record<string, unknown>;
+  }): Promise<RespostaWebhookAsaas>;
   verificarDepositoJogador(
     usuarioId: string,
     depositoId: string,
+    extras?: { transactionNsu?: string; slug?: string },
   ): Promise<RespostaVerificarDeposito>;
   listarDepositosJogador(
     usuarioId: string,
@@ -121,6 +130,8 @@ export function criarDepositoServico(
     provedorAtivo = 'mercadopago',
     clienteMercadoPago,
     mercadoPagoWebhookSecret = '',
+    clienteInfinitePay,
+    infinitePayWebhookToken = '',
     clienteAsaas,
     asaasWebhookToken,
   } = dependencias;
@@ -252,6 +263,74 @@ export function criarDepositoServico(
     };
   }
 
+  async function reconciliarDepositoInfinitePay(
+    depositoLocal: DepositoPixRegistro,
+    extras?: {
+      transactionNsu?: string;
+      slug?: string;
+      metadadosWebhook?: Record<string, unknown>;
+    },
+  ): Promise<RespostaWebhookAsaas> {
+    if (!clienteInfinitePay) {
+      throw new ErroAplicacao(
+        'Cliente InfinitePay não configurado.',
+        503,
+        'PAGAMENTO_INDISPONIVEL',
+      );
+    }
+
+    if (depositoLocal.status === 'CONFIRMADO') {
+      return {
+        processado: true,
+        acao: 'ja_confirmado',
+        deposito: depositoLocal,
+      };
+    }
+
+    const slugResolvido =
+      extras?.slug?.trim() ||
+      (depositoLocal.asaasClienteId && depositoLocal.asaasClienteId !== 'infinitepay'
+        ? depositoLocal.asaasClienteId
+        : null);
+
+    const statusGateway = await clienteInfinitePay.consultarStatusPagamento({
+      orderNsu: depositoLocal.asaasCobrancaId,
+      transactionNsu: extras?.transactionNsu?.trim() || null,
+      slug: slugResolvido,
+    });
+
+    if (statusGateway.pago) {
+      const valorConfirmado =
+        statusGateway.valorCentavos > 0
+          ? deCentavos(statusGateway.valorCentavos)
+          : depositoLocal.valor;
+
+      const efetivado = await efetivarConfirmacaoLocal(
+        depositoLocal.asaasCobrancaId,
+        valorConfirmado,
+        depositoLocal,
+        {
+          ...(extras?.metadadosWebhook ?? {}),
+          captureMethod: statusGateway.metodoCaptura,
+          installments: statusGateway.parcelas,
+        },
+      );
+
+      return {
+        processado: true,
+        acao: efetivado.acao,
+        deposito: efetivado.deposito,
+        saldo: efetivado.saldo,
+      };
+    }
+
+    return {
+      processado: true,
+      acao: 'aguardando_confirmacao_gateway',
+      deposito: depositoLocal,
+    };
+  }
+
   return {
     async gerarDepositoPix(usuarioId, entrada) {
       const valorCentavos = paraCentavos(entrada.valor);
@@ -337,6 +416,46 @@ export function criarDepositoServico(
           qrCodeBase64: cobrancaMp.qrCodeBase64,
           ticketUrl: cobrancaMp.ticketUrl,
           expiraEm: cobrancaMp.expiraEm ? new Date(cobrancaMp.expiraEm) : null,
+          chaveIdempotencia,
+        });
+
+        return {
+          deposito,
+          idempotente: false,
+        };
+      }
+
+      if (provedorAtivo === 'infinitepay') {
+        if (!clienteInfinitePay) {
+          throw new ErroAplicacao(
+            'Serviço InfinitePay indisponível no momento.',
+            503,
+            'PAGAMENTO_INDISPONIVEL',
+          );
+        }
+
+        const orderNsu = `mm-${randomUUID()}`;
+        const link = await clienteInfinitePay.criarLinkCheckout({
+          valorCentavos,
+          descricao:
+            dependencias.descricaoInfinitePay?.trim() || 'Recarga Mico Mania',
+          orderNsu,
+          pagador: {
+            nomeCompleto: usuario.nomeCompleto,
+            email: usuario.email,
+          },
+        });
+
+        const deposito = await repositorioDeposito.criarDepositoPendente({
+          usuarioId: usuario.id,
+          provedor: 'INFINITEPAY',
+          asaasCobrancaId: link.orderNsu,
+          asaasClienteId: link.slug ?? 'infinitepay',
+          valorCentavos,
+          pixCopiaECola: null,
+          qrCodeBase64: null,
+          ticketUrl: link.checkoutUrl,
+          expiraEm: null,
           chaveIdempotencia,
         });
 
@@ -551,7 +670,52 @@ export function criarDepositoServico(
       return reconciliarDepositoMercadoPago(depositoLocal, entrada.payload);
     },
 
-    async verificarDepositoJogador(usuarioId, depositoId) {
+    async processarWebhookInfinitePay(entrada) {
+      const tokenEsperado = infinitePayWebhookToken.trim();
+      if (tokenEsperado) {
+        const tokenRecebido = (entrada.tokenRecebido ?? '').trim();
+        if (
+          !tokenRecebido ||
+          !tokensIguaisTempoConstante(tokenEsperado, tokenRecebido)
+        ) {
+          throw new ErroAplicacao(
+            'Token do webhook InfinitePay inválido.',
+            401,
+            'WEBHOOK_NAO_AUTORIZADO',
+          );
+        }
+      }
+
+      const orderNsu = String(entrada.payload.order_nsu ?? '').trim();
+      if (!orderNsu) {
+        return { processado: true, acao: 'ignorado' };
+      }
+
+      const depositoLocal =
+        await repositorioDeposito.buscarPorAsaasCobrancaId(orderNsu);
+      if (!depositoLocal) {
+        return { processado: true, acao: 'deposito_desconhecido' };
+      }
+
+      const transactionNsu =
+        typeof entrada.payload.transaction_nsu === 'string'
+          ? entrada.payload.transaction_nsu.trim()
+          : undefined;
+      const slug =
+        typeof entrada.payload.invoice_slug === 'string'
+          ? entrada.payload.invoice_slug.trim()
+          : typeof entrada.payload.slug === 'string'
+            ? entrada.payload.slug.trim()
+            : undefined;
+
+      return reconciliarDepositoInfinitePay(depositoLocal, {
+        transactionNsu,
+        slug,
+        metadadosWebhook: entrada.payload,
+      });
+    },
+
+    async verificarDepositoJogador(usuarioId, depositoId, extras) {
       const depositoLocal = await repositorioDeposito.buscarPorId(depositoId);
       if (!depositoLocal || depositoLocal.usuarioId !== usuarioId) {
         throw new ErroAplicacao(
@@ -574,6 +738,15 @@ export function criarDepositoServico(
 
       if (depositoLocal.provedor === 'MERCADOPAGO') {
         const res = await reconciliarDepositoMercadoPago(depositoLocal);
+        return {
+          acao: res.acao,
+          deposito: res.deposito ?? depositoLocal,
+          saldo: res.saldo ?? null,
+        };
+      }
+
+      if (depositoLocal.provedor === 'INFINITEPAY') {
+        const res = await reconciliarDepositoInfinitePay(depositoLocal, extras);
         return {
           acao: res.acao,
           deposito: res.deposito ?? depositoLocal,

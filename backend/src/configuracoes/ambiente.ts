@@ -37,7 +37,9 @@ const esquemaAmbiente = z.object({
     .min(32, 'JWT_SECRET deve conter no mínimo 32 caracteres.'),
   JWT_EXPIRACAO: z.string().trim().min(1, 'JWT_EXPIRACAO é obrigatório.').default('15m'),
   CORS_ORIGINS: z.string().trim().default('http://localhost:3000,http://localhost:3001'),
-  PROVEDOR_DEPOSITO: z.enum(['mercadopago', 'asaas']).default('mercadopago'),
+  PROVEDOR_DEPOSITO: z
+    .enum(['mercadopago', 'asaas', 'infinitepay'])
+    .default('mercadopago'),
   MERCADOPAGO_ACCESS_TOKEN: z.string().trim().optional().default(''),
   MERCADOPAGO_WEBHOOK_SECRET: z.string().trim().optional().default(''),
   MERCADOPAGO_NOTIFICATION_URL: z.string().trim().optional().default(''),
@@ -54,6 +56,17 @@ const esquemaAmbiente = z.object({
     .min(5)
     .max(1440)
     .default(30),
+  INFINITEPAY_API_KEY: z.string().trim().optional().default(''),
+  INFINITEPAY_HANDLE: z.string().trim().optional().default(''),
+  INFINITEPAY_REDIRECT_URL: z.string().trim().optional().default(''),
+  INFINITEPAY_WEBHOOK_URL: z.string().trim().optional().default(''),
+  INFINITEPAY_WEBHOOK_TOKEN: z.string().trim().optional().default(''),
+  INFINITEPAY_DESCRICAO: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .default('Recarga Mico Mania'),
   ASAAS_AMBIENTE: z.enum(['sandbox', 'production']).default('sandbox'),
   ASAAS_API_KEY: z.string().trim().optional().default(''),
   ASAAS_WEBHOOK_TOKEN: z.string().trim().optional().default(''),
@@ -71,13 +84,19 @@ export interface ConfiguracaoAmbiente {
   jwtSecret: string;
   jwtExpiracao: string;
   origensCors: string[];
-  provedorDeposito: 'mercadopago' | 'asaas';
+  provedorDeposito: 'mercadopago' | 'asaas' | 'infinitepay';
   mercadoPagoAccessToken: string;
   mercadoPagoWebhookSecret: string;
   mercadoPagoNotificationUrl: string;
   mercadoPagoNomeEmpresa: string;
   mercadoPagoDescricaoPix: string;
   mercadoPagoExpiracaoMinutos: number;
+  infinitePayApiKey: string;
+  infinitePayHandle: string;
+  infinitePayRedirectUrl: string;
+  infinitePayWebhookUrl: string;
+  infinitePayWebhookToken: string;
+  infinitePayDescricao: string;
   asaasAmbiente: 'sandbox' | 'production';
   asaasApiKey: string;
   asaasWebhookToken: string;
@@ -129,6 +148,12 @@ export function validarAmbiente(
     mercadoPagoNomeEmpresa: dados.MERCADOPAGO_NOME_EMPRESA,
     mercadoPagoDescricaoPix: dados.MERCADOPAGO_DESCRICAO_PIX,
     mercadoPagoExpiracaoMinutos: dados.MERCADOPAGO_EXPIRACAO_MINUTOS,
+    infinitePayApiKey: dados.INFINITEPAY_API_KEY,
+    infinitePayHandle: dados.INFINITEPAY_HANDLE,
+    infinitePayRedirectUrl: dados.INFINITEPAY_REDIRECT_URL,
+    infinitePayWebhookUrl: dados.INFINITEPAY_WEBHOOK_URL,
+    infinitePayWebhookToken: dados.INFINITEPAY_WEBHOOK_TOKEN,
+    infinitePayDescricao: dados.INFINITEPAY_DESCRICAO,
     asaasAmbiente: dados.ASAAS_AMBIENTE,
     asaasApiKey: dados.ASAAS_API_KEY,
     asaasWebhookToken: dados.ASAAS_WEBHOOK_TOKEN,

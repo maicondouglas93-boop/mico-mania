@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -131,6 +131,7 @@ export default function PaginaCarteira() {
   const [gerandoPix, setGerandoPix] = useState(false);
   const [verificandoPix, setVerificandoPix] = useState(false);
   const [copiadoPix, setCopiadoPix] = useState(false);
+  const autoVerificadoNsuRef = useRef<string | null>(null);
 
   const [valor, setValor] = useState('50');
   const [tipoChavePix, setTipoChavePix] = useState<TipoChavePix>('CPF');
@@ -214,10 +215,16 @@ export default function PaginaCarteira() {
           setMensagem(
             `Depósito de ${formatarBrl(resp.deposito.valor)} confirmado e creditado na sua carteira!`,
           );
+          const nomeGateway =
+            resp.deposito.provedor === 'INFINITEPAY'
+              ? 'InfinitePay'
+              : resp.deposito.provedor === 'MERCADOPAGO'
+                ? 'Mercado Pago Pix'
+                : 'Asaas Pix';
           notificar({
             tipo: 'sucesso',
             titulo: 'Depósito confirmado!',
-            descricao: `${formatarBrl(resp.deposito.valor)} creditados via Mercado Pago Pix.`,
+            descricao: `${formatarBrl(resp.deposito.valor)} creditados via ${nomeGateway}.`,
           });
           await carregarCarteira();
         } else if (
@@ -230,7 +237,7 @@ export default function PaginaCarteira() {
             tipo: 'info',
             titulo: 'Pagamento ainda pendente',
             descricao:
-              'Assim que o Pix for compensado no Mercado Pago, seu saldo será atualizado automaticamente.',
+              'Assim que o pagamento for compensado, seu saldo será atualizado automaticamente.',
           });
         }
       } catch (err) {
@@ -262,6 +269,68 @@ export default function PaginaCarteira() {
     return () => clearInterval(intervalo);
   }, [token, depositoAtivo, verificarPagamentoAtivo]);
 
+  useEffect(() => {
+    if (!token || depositos.length === 0 || typeof window === 'undefined') {
+      return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const orderNsu = params.get('order_nsu')?.trim();
+    if (!orderNsu || autoVerificadoNsuRef.current === orderNsu) {
+      return;
+    }
+
+    const alvo = depositos.find(
+      (d) => d.asaasCobrancaId === orderNsu || d.provedorPagamentoId === orderNsu,
+    );
+    if (!alvo) {
+      return;
+    }
+
+    autoVerificadoNsuRef.current = orderNsu;
+    setDepositoAtivo(alvo);
+
+    if (alvo.status !== 'PENDENTE') {
+      window.history.replaceState({}, '', '/carteira');
+      return;
+    }
+
+    const transactionNsu = params.get('transaction_nsu')?.trim() || undefined;
+    const slug = params.get('slug')?.trim() || undefined;
+
+    void (async () => {
+      setVerificandoPix(true);
+      try {
+        const resp = await verificarDepositoPix(token, alvo.id, {
+          transactionNsu,
+          slug,
+        });
+        setDepositoAtivo(resp.deposito);
+        if (resp.deposito.status === 'CONFIRMADO') {
+          if (resp.saldo) {
+            atualizarSaldoLocal(resp.saldo);
+          }
+          tocarMoedas();
+          tocarVitoria(false);
+          setMensagem(
+            `Depósito de ${formatarBrl(resp.deposito.valor)} confirmado e creditado na sua carteira!`,
+          );
+          notificar({
+            tipo: 'sucesso',
+            titulo: 'Pagamento confirmado!',
+            descricao: `${formatarBrl(resp.deposito.valor)} creditados via InfinitePay.`,
+          });
+          await carregarCarteira();
+        }
+      } catch {
+        // Mantém card pendente para o jogador tentar novamente manualmente
+      } finally {
+        setVerificandoPix(false);
+        window.history.replaceState({}, '', '/carteira');
+      }
+    })();
+  }, [token, depositos, atualizarSaldoLocal, carregarCarteira, notificar]);
+
   async function lidarComDepositoPix(evento: React.FormEvent) {
     evento.preventDefault();
     if (!token) return;
@@ -276,11 +345,18 @@ export default function PaginaCarteira() {
         chaveIdempotencia: `web-dep-${crypto.randomUUID()}`,
       });
       setDepositoAtivo(resposta.deposito);
-      const aviso = `Cobrança Pix de ${formatarBrl(resposta.deposito.valor)} gerada! Pague o QR Code para creditar automaticamente.`;
+      const ehCheckoutExterno =
+        resposta.deposito.provedor === 'INFINITEPAY' ||
+        (!resposta.deposito.pixCopiaECola && Boolean(resposta.deposito.ticketUrl));
+      const aviso = ehCheckoutExterno
+        ? `Link de pagamento de ${formatarBrl(resposta.deposito.valor)} gerado! Conclua no checkout seguro para creditar seu saldo.`
+        : `Cobrança Pix de ${formatarBrl(resposta.deposito.valor)} gerada! Pague o QR Code para creditar automaticamente.`;
       setMensagem(aviso);
       notificar({
         tipo: 'sucesso',
-        titulo: 'QR Code Pix gerado',
+        titulo: ehCheckoutExterno
+          ? 'Link de pagamento gerado'
+          : 'QR Code Pix gerado',
         descricao: `Valor de ${formatarBrl(resposta.deposito.valor)}.`,
       });
       await carregarCarteira();
@@ -544,12 +620,16 @@ export default function PaginaCarteira() {
               </div>
               <Badge variante="positivo" className="gap-1">
                 <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                Pix • Mercado Pago
+                {depositoAtivo?.provedor === 'INFINITEPAY'
+                  ? 'Pix & Cartão • InfinitePay'
+                  : depositoAtivo?.provedor === 'ASAAS'
+                    ? 'Pix • Asaas'
+                    : 'Pix & Checkout Seguro'}
               </Badge>
             </div>
             <p className="text-xs leading-relaxed text-[#b5aa9c]">
-              Valor mínimo de R$ 20,00 e máximo de R$ 5.000,00. Processado via
-              Mercado Pago com crédito automático em segundos após a compensação.
+              Valor mínimo de R$ 20,00 e máximo de R$ 5.000,00 com crédito
+              automático em segundos após a confirmação do pagamento.
             </p>
 
             <form onSubmit={lidarComDepositoPix} className="space-y-3">
@@ -598,7 +678,7 @@ export default function PaginaCarteira() {
                 larguraTotal
                 carregando={gerandoPix}
               >
-                {gerandoPix ? 'Gerando QR Code Pix...' : 'Gerar QR Code Pix'}
+                {gerandoPix ? 'Gerando cobrança...' : 'Continuar para Pagamento'}
               </Botao>
             </form>
           </div>
@@ -627,6 +707,43 @@ export default function PaginaCarteira() {
                     <p className="text-[11px] text-[#9e9386]">
                       Válido até {formatarDataHora(depositoAtivo.expiraEm)}
                     </p>
+                  )}
+                  {!depositoAtivo.pixCopiaECola && depositoAtivo.ticketUrl && (
+                    <div className="space-y-3 pt-1">
+                      <p className="text-xs text-[#b5aa9c]">
+                        Conclua o pagamento via Pix ou cartão no ambiente seguro da
+                        InfinitePay. Ao finalizar, o saldo é creditado automaticamente.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <a
+                          href={depositoAtivo.ticketUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => tocarCliqueBotao()}
+                          className={classesBotao({
+                            variante: 'primario',
+                            tamanho: 'sm',
+                          })}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          Pagar no Checkout InfinitePay
+                        </a>
+                        {depositoAtivo.status === 'PENDENTE' && (
+                          <Botao
+                            variante="secundario"
+                            tamanho="sm"
+                            carregando={verificandoPix}
+                            onClick={() => {
+                              tocarCliqueBotao();
+                              void verificarPagamentoAtivo(false);
+                            }}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Já paguei • Verificar
+                          </Botao>
+                        )}
+                      </div>
+                    </div>
                   )}
                   {depositoAtivo.pixCopiaECola && (
                     <>

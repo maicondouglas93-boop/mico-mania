@@ -33,6 +33,10 @@ import {
 } from './rotas/indiceRotas';
 import { ClienteAsaas, criarClienteAsaasHttp } from './servicos/asaasCliente';
 import {
+  ClienteInfinitePay,
+  criarClienteInfinitePayHttp,
+} from './servicos/infinitePayCliente';
+import {
   ClienteMercadoPago,
   criarClienteMercadoPagoHttp,
 } from './servicos/mercadoPagoCliente';
@@ -53,7 +57,7 @@ export interface OpcoesAplicativo {
   jwtSecret?: string;
   jwtExpiracao?: string;
   repositorios?: RepositoriosApi;
-  provedorDeposito?: 'mercadopago' | 'asaas';
+  provedorDeposito?: 'mercadopago' | 'asaas' | 'infinitepay';
   clienteMercadoPago?: ClienteMercadoPago;
   mercadoPagoAccessToken?: string;
   mercadoPagoWebhookSecret?: string;
@@ -61,6 +65,13 @@ export interface OpcoesAplicativo {
   mercadoPagoNomeEmpresa?: string;
   mercadoPagoDescricaoPix?: string;
   mercadoPagoExpiracaoMinutos?: number;
+  clienteInfinitePay?: ClienteInfinitePay;
+  infinitePayApiKey?: string;
+  infinitePayHandle?: string;
+  infinitePayRedirectUrl?: string;
+  infinitePayWebhookUrl?: string;
+  infinitePayWebhookToken?: string;
+  infinitePayDescricao?: string;
   clienteAsaas?: ClienteAsaas;
   asaasApiKey?: string;
   asaasAmbiente?: 'sandbox' | 'production';
@@ -162,11 +173,15 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
     opcoes.provedorDeposito ??
     (opcoes.clienteMercadoPago
       ? 'mercadopago'
-      : opcoes.clienteAsaas
-        ? 'asaas'
-        : process.env.PROVEDOR_DEPOSITO === 'asaas'
+      : opcoes.clienteInfinitePay
+        ? 'infinitepay'
+        : opcoes.clienteAsaas
           ? 'asaas'
-          : 'mercadopago');
+          : process.env.PROVEDOR_DEPOSITO === 'infinitepay'
+            ? 'infinitepay'
+            : process.env.PROVEDOR_DEPOSITO === 'asaas'
+              ? 'asaas'
+              : 'mercadopago');
   const clienteMercadoPago =
     opcoes.clienteMercadoPago ??
     criarClienteMercadoPagoHttp({
@@ -187,6 +202,24 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
     opcoes.mercadoPagoWebhookSecret ??
     process.env.MERCADOPAGO_WEBHOOK_SECRET ??
     '';
+  const clienteInfinitePay =
+    opcoes.clienteInfinitePay ??
+    criarClienteInfinitePayHttp({
+      apiKey: opcoes.infinitePayApiKey ?? process.env.INFINITEPAY_API_KEY,
+      handle: opcoes.infinitePayHandle ?? process.env.INFINITEPAY_HANDLE,
+      redirectUrl:
+        opcoes.infinitePayRedirectUrl ?? process.env.INFINITEPAY_REDIRECT_URL,
+      webhookUrl:
+        opcoes.infinitePayWebhookUrl ?? process.env.INFINITEPAY_WEBHOOK_URL,
+    });
+  const infinitePayWebhookToken =
+    opcoes.infinitePayWebhookToken ??
+    process.env.INFINITEPAY_WEBHOOK_TOKEN ??
+    '';
+  const descricaoInfinitePay =
+    opcoes.infinitePayDescricao ??
+    process.env.INFINITEPAY_DESCRICAO ??
+    'Recarga Mico Mania';
   const clienteAsaas =
     opcoes.clienteAsaas ??
     criarClienteAsaasHttp({
@@ -263,6 +296,9 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       clienteMercadoPago,
       mercadoPagoWebhookSecret,
       mercadoPagoDescricaoPix,
+      clienteInfinitePay,
+      infinitePayWebhookToken,
+      descricaoInfinitePay,
       clienteAsaas,
       asaasWebhookToken,
       limitesRequisicoes: opcoes.limitesRequisicoes,
