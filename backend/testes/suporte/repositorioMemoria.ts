@@ -1620,6 +1620,19 @@ export function criarBancoMemoriaTeste(
       return null;
     },
 
+    async buscarPorSlugInfinitePay(slug) {
+      const slugLimpo = slug.trim();
+      if (!slugLimpo) return null;
+      const candidatos = Array.from(depositos.values())
+        .filter(
+          (d) =>
+            d.provedor === 'INFINITEPAY' &&
+            d.asaasClienteId === slugLimpo,
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+      return candidatos[0] ?? null;
+    },
+
     async atualizarAsaasClienteIdUsuario(usuarioId, asaasClienteId) {
       const usuario = usuarios.get(usuarioId);
       if (usuario) {

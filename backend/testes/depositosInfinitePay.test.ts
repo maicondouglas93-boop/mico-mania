@@ -5,6 +5,7 @@ import { AddressInfo } from 'node:net';
 import { criarAplicativo } from '../src/aplicativo';
 import {
   ClienteInfinitePay,
+  extrairHandleCheckoutInfinitePay,
   extrairSlugCheckoutInfinitePay,
 } from '../src/servicos/infinitePayCliente';
 import { assinarTokenAcesso } from '../src/utilitarios/jwt';
@@ -36,6 +37,7 @@ describe('Depósitos via InfinitePay Checkout Integrado, Webhook e payment_check
 
   let ultimoInputCheck: {
     orderNsu: string;
+    handle?: string | null;
     transactionNsu?: string | null;
     slug?: string | null;
   } | null = null;
@@ -143,12 +145,23 @@ describe('Depósitos via InfinitePay Checkout Integrado, Webhook e payment_check
     });
   });
 
-  it('deve extrair slug da URL do Checkout InfinitePay corretamente', () => {
+  it('deve extrair handle e slug da URL do Checkout InfinitePay corretamente', () => {
     assert.equal(
       extrairSlugCheckoutInfinitePay('https://checkout.infinitepay.io/loja/abc123xyz'),
       'abc123xyz',
     );
     assert.equal(extrairSlugCheckoutInfinitePay('invalida'), null);
+    assert.equal(
+      extrairHandleCheckoutInfinitePay(
+        'https://checkout.infinitepay.io/$movecity-mobilidade-logi/ApibvQ5eng',
+      ),
+      'movecity-mobilidade-logi',
+    );
+    assert.equal(
+      extrairHandleCheckoutInfinitePay('https://checkout.infinitepay.io/apenas-um'),
+      null,
+    );
+    assert.equal(extrairHandleCheckoutInfinitePay('invalida'), null);
   });
 
   it('deve gerar link InfinitePay com idempotencia e retornar ticketUrl', async () => {
@@ -334,5 +347,156 @@ describe('Depósitos via InfinitePay Checkout Integrado, Webhook e payment_check
     assert.equal(bodyVerif.saldo.saldoDisponivel, 80);
     assert.equal(ultimoInputCheck?.transactionNsu, 'tx-redirect-999');
     assert.equal(ultimoInputCheck?.slug, 'slug-inf-2');
+    assert.equal(ultimoInputCheck?.handle, 'mico-mania');
+  });
+
+  it('deve localizar deposito por slug quando order_nsu do webhook divergir e tolerar juros no paid_amount', async () => {
+    const respCriar = await fetch(`${urlBase}/api/carteira/depositos/pix`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenJogador}`,
+      },
+      body: JSON.stringify({
+        valor: 20,
+        chaveIdempotencia: 'ip-dep-003-fallback-slug',
+      }),
+    });
+    const criado = (await respCriar.json()) as {
+      deposito: { id: string; asaasCobrancaId: string; asaasClienteId: string };
+    };
+    assert.equal(respCriar.status, 201);
+    const slugGerado = criado.deposito.asaasClienteId;
+    const orderNsuExterno = '1e97e4a3-984b-47c1-9171-10fbdb1fa0ec';
+
+    estadoCheckoutPorOrder.set(orderNsuExterno, {
+      pago: true,
+      valorCentavos: 2000,
+      valorPagoCentavos: 2150,
+      metodoCaptura: 'credit_card',
+      parcelas: 2,
+    });
+
+    const respWebhook = await fetch(`${urlBase}/api/webhooks/infinitepay`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-infinitepay-token': INFINITEPAY_WEBHOOK_TOKEN_TESTE,
+      },
+      body: JSON.stringify({
+        event: 'paid',
+        order_nsu: orderNsuExterno,
+        invoice_slug: slugGerado,
+        transaction_nsu: 'tx-cartao-juros-1',
+      }),
+    });
+    const bodyWebhook = (await respWebhook.json()) as {
+      acao: string;
+      deposito: { status: string };
+      saldo: { saldoDisponivel: number };
+    };
+
+    assert.equal(respWebhook.status, 200);
+    assert.equal(bodyWebhook.acao, 'creditado');
+    assert.equal(bodyWebhook.deposito.status, 'CONFIRMADO');
+    assert.equal(bodyWebhook.saldo.saldoDisponivel, 100);
+    assert.equal(ultimoInputCheck?.orderNsu, orderNsuExterno);
+    assert.equal(ultimoInputCheck?.handle, 'mico-mania');
+    assert.equal(ultimoInputCheck?.slug, slugGerado);
+  });
+
+  it('deve aceitar payload aninhado (data) no webhook InfinitePay', async () => {
+    const respCriar = await fetch(`${urlBase}/api/carteira/depositos/pix`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenJogador}`,
+      },
+      body: JSON.stringify({
+        valor: 25,
+        chaveIdempotencia: 'ip-dep-004-aninhado',
+      }),
+    });
+    const criado = (await respCriar.json()) as {
+      deposito: { id: string; asaasCobrancaId: string; asaasClienteId: string };
+    };
+    assert.equal(respCriar.status, 201);
+
+    estadoCheckoutPorOrder.set(criado.deposito.asaasCobrancaId, {
+      pago: true,
+      valorCentavos: 2500,
+      valorPagoCentavos: 2500,
+      metodoCaptura: 'pix',
+      parcelas: 1,
+    });
+
+    const respWebhook = await fetch(`${urlBase}/api/webhooks/infinitepay`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-infinitepay-token': INFINITEPAY_WEBHOOK_TOKEN_TESTE,
+      },
+      body: JSON.stringify({
+        event: 'paid',
+        data: {
+          order_nsu: criado.deposito.asaasCobrancaId,
+          invoice_slug: criado.deposito.asaasClienteId,
+          transaction_nsu: 'tx-aninhado-1',
+        },
+      }),
+    });
+    const bodyWebhook = (await respWebhook.json()) as {
+      acao: string;
+      saldo: { saldoDisponivel: number };
+    };
+
+    assert.equal(respWebhook.status, 200);
+    assert.equal(bodyWebhook.acao, 'creditado');
+    assert.equal(bodyWebhook.saldo.saldoDisponivel, 125);
+  });
+
+  it('deve marcar deposito como CANCELADO sem creditar saldo quando webhook informar canceled', async () => {
+    const respCriar = await fetch(`${urlBase}/api/carteira/depositos/pix`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenJogador}`,
+      },
+      body: JSON.stringify({
+        valor: 40,
+        chaveIdempotencia: 'ip-dep-005-cancelado',
+      }),
+    });
+    const criado = (await respCriar.json()) as {
+      deposito: { id: string; asaasCobrancaId: string; asaasClienteId: string };
+    };
+    assert.equal(respCriar.status, 201);
+
+    const respCancel = await fetch(`${urlBase}/api/webhooks/infinitepay`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-infinitepay-token': INFINITEPAY_WEBHOOK_TOKEN_TESTE,
+      },
+      body: JSON.stringify({
+        event: 'canceled',
+        order_nsu: criado.deposito.asaasCobrancaId,
+        invoice_slug: criado.deposito.asaasClienteId,
+      }),
+    });
+    const bodyCancel = (await respCancel.json()) as {
+      acao: string;
+      deposito: { status: string };
+    };
+
+    assert.equal(respCancel.status, 200);
+    assert.equal(bodyCancel.acao, 'marcado_cancelado');
+    assert.equal(bodyCancel.deposito.status, 'CANCELADO');
+
+    const respSaldo = await fetch(`${urlBase}/api/carteira/saldo`, {
+      headers: { Authorization: `Bearer ${tokenJogador}` },
+    });
+    const saldo = (await respSaldo.json()) as { saldoDisponivel: number };
+    assert.equal(saldo.saldoDisponivel, 125);
   });
 });

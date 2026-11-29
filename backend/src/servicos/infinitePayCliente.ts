@@ -18,6 +18,7 @@ export interface ResultadoLinkInfinitePay {
 
 export interface EntradaConsultarPagamentoInfinitePay {
   orderNsu: string;
+  handle?: string | null;
   transactionNsu?: string | null;
   slug?: string | null;
 }
@@ -47,6 +48,29 @@ export interface OpcoesClienteInfinitePayHttp {
   handle?: string;
   redirectUrl?: string;
   webhookUrl?: string;
+}
+
+/**
+ * Extrai a InfiniteTag (handle) a partir da URL do Checkout InfinitePay.
+ */
+export function extrairHandleCheckoutInfinitePay(
+  url?: string | null,
+): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url.trim());
+    const segmentos = parsed.pathname
+      .split('/')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (segmentos.length < 2) {
+      return null;
+    }
+    const handleExtraido = segmentos[0]!.replace(/^\$+/, '');
+    return handleExtraido || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -147,7 +171,15 @@ export function criarClienteInfinitePayHttp(
       }
       if (webhookUrl.startsWith('https://')) {
         corpo.webhook_url = webhookUrl;
+        corpo.webhook = {
+          url: webhookUrl,
+          events: ['paid', 'settled', 'refunded', 'canceled'],
+        };
       }
+      corpo.options = {
+        single_payment: true,
+        require_delivery_address: false,
+      };
 
       const resposta = await requisitarInfinitePay<{
         url?: string;
@@ -178,11 +210,13 @@ export function criarClienteInfinitePayHttp(
     },
 
     async consultarStatusPagamento(entrada) {
+      const handleEfetivo =
+        (entrada.handle ?? '').trim().replace(/^\$+/, '') || handle;
       const corpo: Record<string, unknown> = {
         order_nsu: entrada.orderNsu,
       };
-      if (handle) {
-        corpo.handle = handle;
+      if (handleEfetivo) {
+        corpo.handle = handleEfetivo;
       }
       if (entrada.transactionNsu?.trim()) {
         corpo.transaction_nsu = entrada.transactionNsu.trim();
@@ -199,6 +233,12 @@ export function criarClienteInfinitePayHttp(
         capture_method?: string;
         installments?: number | string;
       }>('/payment_check', corpo);
+
+      if (resposta.success === false) {
+        console.warn(
+          `[InfinitePay Checkout] payment_check retornou success=false (order_nsu=${entrada.orderNsu}, hasHandle=${Boolean(handleEfetivo)}, hasTx=${Boolean(entrada.transactionNsu?.trim())}, hasSlug=${Boolean(entrada.slug?.trim())}).`,
+        );
+      }
 
       const valorCentavos = Number(resposta.amount ?? 0);
       const valorPagoCentavos = Number(

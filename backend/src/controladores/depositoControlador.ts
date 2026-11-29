@@ -53,6 +53,9 @@ export const esquemaWebhookMercadoPago = z
 
 export const esquemaWebhookInfinitePay = z
   .object({
+    event: z.string().optional(),
+    type: z.string().optional(),
+    status: z.string().optional(),
     order_nsu: z.string().optional(),
     invoice_slug: z.string().optional(),
     slug: z.string().optional(),
@@ -62,11 +65,13 @@ export const esquemaWebhookInfinitePay = z
     installments: z.union([z.number(), z.string()]).optional(),
     capture_method: z.string().optional(),
     receipt_url: z.string().optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
   })
   .passthrough();
 
 export const esquemaVerificarDepositoBody = z
   .object({
+    orderNsu: z.string().trim().max(150).optional(),
     transactionNsu: z.string().trim().max(150).optional(),
     slug: z.string().trim().max(150).optional(),
   })

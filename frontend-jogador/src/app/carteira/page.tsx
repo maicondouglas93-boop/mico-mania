@@ -193,8 +193,9 @@ export default function PaginaCarteira() {
   }, [token, carregarCarteira]);
 
   const verificarPagamentoAtivo = useCallback(
-    async (silencioso = false) => {
-      if (!token || !depositoAtivo || depositoAtivo.status !== 'PENDENTE') {
+    async (silencioso = false, depositoAlvo?: DepositoPix) => {
+      const alvo = depositoAlvo ?? depositoAtivo;
+      if (!token || !alvo || alvo.status !== 'PENDENTE') {
         return;
       }
 
@@ -203,7 +204,7 @@ export default function PaginaCarteira() {
       }
 
       try {
-        const resp = await verificarDepositoPix(token, depositoAtivo.id);
+        const resp = await verificarDepositoPix(token, alvo.id);
         setDepositoAtivo(resp.deposito);
 
         if (resp.deposito.status === 'CONFIRMADO') {
@@ -245,7 +246,7 @@ export default function PaginaCarteira() {
           const msg =
             err instanceof ErroApi
               ? err.message
-              : 'Não foi possível consultar o status do Pix agora.';
+              : 'Não foi possível consultar o status do pagamento agora.';
           notificar({ tipo: 'erro', titulo: 'Erro na consulta', descricao: msg });
         }
       } finally {
@@ -275,19 +276,32 @@ export default function PaginaCarteira() {
     }
 
     const params = new URLSearchParams(window.location.search);
-    const orderNsu = params.get('order_nsu')?.trim();
-    if (!orderNsu || autoVerificadoNsuRef.current === orderNsu) {
+    const orderNsu = params.get('order_nsu')?.trim() || undefined;
+    const slug =
+      (params.get('slug') || params.get('invoice_slug'))?.trim() || undefined;
+    if (!orderNsu && !slug) {
+      return;
+    }
+
+    const chaveRetorno = `${orderNsu ?? ''}:${slug ?? ''}`;
+    if (autoVerificadoNsuRef.current === chaveRetorno) {
       return;
     }
 
     const alvo = depositos.find(
-      (d) => d.asaasCobrancaId === orderNsu || d.provedorPagamentoId === orderNsu,
+      (d) =>
+        (orderNsu &&
+          (d.asaasCobrancaId === orderNsu ||
+            d.provedorPagamentoId === orderNsu)) ||
+        (slug &&
+          (d.asaasClienteId === slug ||
+            Boolean(d.ticketUrl?.endsWith(`/${slug}`)))),
     );
     if (!alvo) {
       return;
     }
 
-    autoVerificadoNsuRef.current = orderNsu;
+    autoVerificadoNsuRef.current = chaveRetorno;
     setDepositoAtivo(alvo);
 
     if (alvo.status !== 'PENDENTE') {
@@ -296,12 +310,12 @@ export default function PaginaCarteira() {
     }
 
     const transactionNsu = params.get('transaction_nsu')?.trim() || undefined;
-    const slug = params.get('slug')?.trim() || undefined;
 
     void (async () => {
       setVerificandoPix(true);
       try {
         const resp = await verificarDepositoPix(token, alvo.id, {
+          orderNsu,
           transactionNsu,
           slug,
         });
@@ -814,7 +828,7 @@ export default function PaginaCarteira() {
                   {depositos.slice(0, 4).map((dep) => (
                     <div
                       key={dep.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[#26201b] bg-[#0d0b09]/75 px-3.5 py-2.5 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#26201b] bg-[#0d0b09]/75 px-3.5 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
                         <span className="tabular-nums font-mono font-semibold text-[#f6f1e9]">
@@ -824,9 +838,27 @@ export default function PaginaCarteira() {
                           {formatarDataHora(dep.criadoEm)}
                         </span>
                       </div>
-                      <Badge variante={BADGE_STATUS_DEPOSITO[dep.status]}>
-                        {ROTULOS_STATUS_DEPOSITO[dep.status]}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        {dep.status === 'PENDENTE' && (
+                          <Botao
+                            variante="secundario"
+                            tamanho="sm"
+                            carregando={
+                              verificandoPix && depositoAtivo?.id === dep.id
+                            }
+                            onClick={() => {
+                              tocarCliqueBotao();
+                              setDepositoAtivo(dep);
+                              void verificarPagamentoAtivo(false, dep);
+                            }}
+                          >
+                            Abrir / Verificar
+                          </Botao>
+                        )}
+                        <Badge variante={BADGE_STATUS_DEPOSITO[dep.status]}>
+                          {ROTULOS_STATUS_DEPOSITO[dep.status]}
+                        </Badge>
+                      </div>
                     </div>
                   ))}
                 </div>

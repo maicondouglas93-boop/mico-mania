@@ -67,6 +67,9 @@ export interface RepositorioDeposito {
   buscarPorAsaasCobrancaId(
     asaasCobrancaId: string,
   ): Promise<DepositoPixRegistro | null>;
+  buscarPorSlugInfinitePay(
+    slug: string,
+  ): Promise<DepositoPixRegistro | null>;
   atualizarAsaasClienteIdUsuario(
     usuarioId: string,
     asaasClienteId: string,
@@ -150,6 +153,19 @@ export function criarRepositorioDepositoPrisma(
     async buscarPorAsaasCobrancaId(asaasCobrancaId) {
       const registro = await prisma.depositoPix.findUnique({
         where: { asaasCobrancaId },
+      });
+      return registro ? mapearDepositoPrisma(registro) : null;
+    },
+
+    async buscarPorSlugInfinitePay(slug) {
+      const slugLimpo = slug.trim();
+      if (!slugLimpo) return null;
+      const registro = await prisma.depositoPix.findFirst({
+        where: {
+          provedor: 'INFINITEPAY',
+          asaasClienteId: slugLimpo,
+        },
+        orderBy: { criadoEm: 'desc' },
       });
       return registro ? mapearDepositoPrisma(registro) : null;
     },
@@ -277,6 +293,13 @@ export function criarRepositorioDepositoPrisma(
               ? 'infinitepay'
               : 'asaas';
 
+        const nomeProvedor =
+          provedor === 'INFINITEPAY'
+            ? 'InfinitePay'
+            : provedor === 'MERCADOPAGO'
+              ? 'Mercado Pago'
+              : 'Asaas';
+
         await tx.lancamentoLedger.create({
           data: {
             usuarioId: deposito.usuarioId,
@@ -286,7 +309,7 @@ export function criarRepositorioDepositoPrisma(
             saldoPosterior: formatarDecimalBrl(saldoPosteriorCentavos),
             referenciaId: deposito.id,
             chaveIdempotencia: `deposito:${prefixoProvedor}:${asaasCobrancaId}`,
-            descricao: `Depósito Pix confirmado (${provedor === 'MERCADOPAGO' ? 'Mercado Pago' : 'Asaas'} • R$ ${formatarDecimalBrl(valorCentavos)})`,
+            descricao: `Depósito confirmado (${nomeProvedor} • R$ ${formatarDecimalBrl(valorCentavos)})`,
             metadados: {
               depositoId: deposito.id,
               provedor,

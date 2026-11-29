@@ -14,7 +14,11 @@ import {
   ClienteMercadoPago,
   verificarAssinaturaWebhookMercadoPago,
 } from './mercadoPagoCliente';
-import { ClienteInfinitePay } from './infinitePayCliente';
+import {
+  ClienteInfinitePay,
+  extrairHandleCheckoutInfinitePay,
+  extrairSlugCheckoutInfinitePay,
+} from './infinitePayCliente';
 
 export const VALOR_MINIMO_DEPOSITO_CENTAVOS = 2_000; // R$ 20,00
 export const VALOR_MAXIMO_DEPOSITO_CENTAVOS = 500_000; // R$ 5.000,00
@@ -94,7 +98,7 @@ export interface DepositoServico {
   verificarDepositoJogador(
     usuarioId: string,
     depositoId: string,
-    extras?: { transactionNsu?: string; slug?: string },
+    extras?: { orderNsu?: string; transactionNsu?: string; slug?: string },
   ): Promise<RespostaVerificarDeposito>;
   listarDepositosJogador(
     usuarioId: string,
@@ -266,6 +270,7 @@ export function criarDepositoServico(
   async function reconciliarDepositoInfinitePay(
     depositoLocal: DepositoPixRegistro,
     extras?: {
+      orderNsu?: string;
       transactionNsu?: string;
       slug?: string;
       metadadosWebhook?: Record<string, unknown>;
@@ -287,17 +292,38 @@ export function criarDepositoServico(
       };
     }
 
+    const handleResolvido = extrairHandleCheckoutInfinitePay(
+      depositoLocal.ticketUrl,
+    );
     const slugResolvido =
       extras?.slug?.trim() ||
       (depositoLocal.asaasClienteId && depositoLocal.asaasClienteId !== 'infinitepay'
         ? depositoLocal.asaasClienteId
-        : null);
+        : extrairSlugCheckoutInfinitePay(depositoLocal.ticketUrl));
 
-    const statusGateway = await clienteInfinitePay.consultarStatusPagamento({
-      orderNsu: depositoLocal.asaasCobrancaId,
-      transactionNsu: extras?.transactionNsu?.trim() || null,
+    const orderNsuExtra = extras?.orderNsu?.trim();
+    const orderNsuPrimario = orderNsuExtra || depositoLocal.asaasCobrancaId;
+    const transactionNsu = extras?.transactionNsu?.trim() || null;
+
+    let statusGateway = await clienteInfinitePay.consultarStatusPagamento({
+      orderNsu: orderNsuPrimario,
+      handle: handleResolvido,
+      transactionNsu,
       slug: slugResolvido,
     });
+
+    if (
+      !statusGateway.pago &&
+      orderNsuExtra &&
+      orderNsuExtra !== depositoLocal.asaasCobrancaId
+    ) {
+      statusGateway = await clienteInfinitePay.consultarStatusPagamento({
+        orderNsu: depositoLocal.asaasCobrancaId,
+        handle: handleResolvido,
+        transactionNsu,
+        slug: slugResolvido,
+      });
+    }
 
     if (statusGateway.pago) {
       const valorConfirmado =
@@ -313,6 +339,7 @@ export function criarDepositoServico(
           ...(extras?.metadadosWebhook ?? {}),
           captureMethod: statusGateway.metodoCaptura,
           installments: statusGateway.parcelas,
+          paidAmountCentavos: statusGateway.valorPagoCentavos,
         },
       );
 
@@ -686,33 +713,93 @@ export function criarDepositoServico(
         }
       }
 
-      const orderNsu = String(entrada.payload.order_nsu ?? '').trim();
-      if (!orderNsu) {
+      const payload = entrada.payload;
+      const dadosAninhados =
+        payload.data && typeof payload.data === 'object'
+          ? (payload.data as Record<string, unknown>)
+          : undefined;
+      const lerCampoTexto = (valor: unknown): string =>
+        typeof valor === 'string'
+          ? valor.trim()
+          : typeof valor === 'number'
+            ? String(valor)
+            : '';
+
+      const evento = (
+        lerCampoTexto(payload.event) ||
+        lerCampoTexto(payload.type) ||
+        lerCampoTexto(dadosAninhados?.event)
+      ).toLowerCase();
+      const orderNsu =
+        lerCampoTexto(payload.order_nsu) ||
+        lerCampoTexto(dadosAninhados?.order_nsu);
+      const slug =
+        lerCampoTexto(payload.invoice_slug) ||
+        lerCampoTexto(payload.slug) ||
+        lerCampoTexto(dadosAninhados?.invoice_slug) ||
+        lerCampoTexto(dadosAninhados?.slug);
+      const transactionNsu =
+        lerCampoTexto(payload.transaction_nsu) ||
+        lerCampoTexto(dadosAninhados?.transaction_nsu);
+
+      if (!orderNsu && !slug) {
+        console.info('[Webhook InfinitePay] Ignorado: sem order_nsu ou slug.');
         return { processado: true, acao: 'ignorado' };
       }
 
-      const depositoLocal =
-        await repositorioDeposito.buscarPorAsaasCobrancaId(orderNsu);
+      let depositoLocal = orderNsu
+        ? await repositorioDeposito.buscarPorAsaasCobrancaId(orderNsu)
+        : null;
+      if (!depositoLocal && slug) {
+        depositoLocal = await repositorioDeposito.buscarPorSlugInfinitePay(slug);
+      }
+
       if (!depositoLocal) {
+        console.warn(
+          `[Webhook InfinitePay] Depósito desconhecido (orderNsu=${orderNsu || 'vazio'}, slug=${slug || 'vazio'}).`,
+        );
         return { processado: true, acao: 'deposito_desconhecido' };
       }
 
-      const transactionNsu =
-        typeof entrada.payload.transaction_nsu === 'string'
-          ? entrada.payload.transaction_nsu.trim()
-          : undefined;
-      const slug =
-        typeof entrada.payload.invoice_slug === 'string'
-          ? entrada.payload.invoice_slug.trim()
-          : typeof entrada.payload.slug === 'string'
-            ? entrada.payload.slug.trim()
-            : undefined;
+      if (evento === 'canceled' || evento === 'cancelled') {
+        const atualizado = await repositorioDeposito.atualizarStatusSemCredito(
+          depositoLocal.asaasCobrancaId,
+          'CANCELADO',
+          payload,
+        );
+        console.info(
+          `[Webhook InfinitePay] Processado (depositoId=${depositoLocal.id}, acao=marcado_cancelado, evento=${evento}).`,
+        );
+        return {
+          processado: true,
+          acao: 'marcado_cancelado',
+          deposito: atualizado ?? depositoLocal,
+        };
+      }
 
-      return reconciliarDepositoInfinitePay(depositoLocal, {
-        transactionNsu,
-        slug,
-        metadadosWebhook: entrada.payload,
+      if (evento === 'refunded') {
+        console.info(
+          `[Webhook InfinitePay] Processado (depositoId=${depositoLocal.id}, acao=estorno_registrado, evento=${evento}).`,
+        );
+        return {
+          processado: true,
+          acao: 'estorno_registrado',
+          deposito: depositoLocal,
+        };
+      }
+
+      const resultado = await reconciliarDepositoInfinitePay(depositoLocal, {
+        orderNsu: orderNsu || undefined,
+        transactionNsu: transactionNsu || undefined,
+        slug: slug || undefined,
+        metadadosWebhook: payload,
       });
+
+      console.info(
+        `[Webhook InfinitePay] Processado (depositoId=${depositoLocal.id}, acao=${resultado.acao}, evento=${evento || 'padrao'}).`,
+      );
+
+      return resultado;
     },
 
     async verificarDepositoJogador(usuarioId, depositoId, extras) {

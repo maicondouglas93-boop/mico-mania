@@ -139,6 +139,7 @@ export interface DepositoPix {
   provedor?: ProvedorDepositoPix;
   provedorPagamentoId?: string;
   asaasCobrancaId: string;
+  asaasClienteId?: string;
   valor: number;
   status: StatusDepositoPix;
   pixCopiaECola: string | null;
@@ -763,7 +764,7 @@ export function gerarDepositoPix(
 export function verificarDepositoPix(
   token: string,
   depositoId: string,
-  dados?: { transactionNsu?: string; slug?: string },
+  dados?: { orderNsu?: string; transactionNsu?: string; slug?: string },
 ): Promise<{
   acao: string;
   deposito: DepositoPix;
