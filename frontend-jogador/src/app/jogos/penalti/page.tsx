@@ -153,7 +153,7 @@ export default function PaginaPenaltiMico() {
   const [dificuldade, setDificuldade] = useState<DificuldadePenalti>('MEDIO');
   const [valorApostado, setValorApostado] = useState('10');
   const [acaoEmCurso, setAcaoEmCurso] = useState(false);
-  const [chuteEmVooAlvo, setChuteEmVooAlvo] = useState<number | null>(null);
+  const [alvoSelecionado, setAlvoSelecionado] = useState<number | null>(null);
   const [desfechoAnimado, setDesfechoAnimado] = useState<DesfechoAnimado | null>(
     null,
   );
@@ -285,7 +285,7 @@ export default function PaginaPenaltiMico() {
     setErro(null);
     setAcaoEmCurso(true);
     setDesfechoAnimado(null);
-    setChuteEmVooAlvo(null);
+    setAlvoSelecionado(null);
     setMostrarCelebracao(false);
 
     try {
@@ -315,7 +315,7 @@ export default function PaginaPenaltiMico() {
     tocarChutePenalti();
     setErro(null);
     setAcaoEmCurso(true);
-    setChuteEmVooAlvo(alvo);
+    setAlvoSelecionado(alvo);
     setDesfechoAnimado(null);
 
     try {
@@ -377,12 +377,12 @@ export default function PaginaPenaltiMico() {
           chave: Date.now(),
         });
         agendarTimer(() => {
-          setChuteEmVooAlvo(null);
+          setAlvoSelecionado(null);
           setDesfechoAnimado(null);
-        }, 720);
+        }, 760);
       }
     } catch (err) {
-      setChuteEmVooAlvo(null);
+      setAlvoSelecionado(null);
       const msg =
         err instanceof ErroApi ? err.message : 'Erro ao registrar cobrança.';
       setErro(msg);
@@ -432,9 +432,9 @@ export default function PaginaPenaltiMico() {
     void lidarComChute(alvoAleatorio);
   }
 
-  // Posição alvo da bola (em voo ou após resultado)
-  const alvoBolaAtual =
-    chuteEmVooAlvo ?? desfechoAnimado?.alvoChute ?? null;
+  // Posição alvo da bola: dispara junto com a luva do goleiro ao receber o desfecho
+  const alvoBolaAtual = desfechoAnimado?.alvoChute ?? null;
+  const preparandoChute = alvoSelecionado !== null && !desfechoAnimado;
 
   // Posição do goleiro quando acaba de mergulhar
   const indiceMergulhoPrincipal =
@@ -768,8 +768,10 @@ export default function PaginaPenaltiMico() {
                   {/* Grade de 5 alvos + Goleiro */}
                   <div className="relative z-10 grid grid-cols-3 grid-rows-2 gap-2 sm:gap-2.5">
                     {ALVOS_VISUAIS.map((alvoCfg) => {
+                      const selecionandoAgora =
+                        preparandoChute && alvoSelecionado === alvoCfg.indice;
                       const ehAlvoChute =
-                        chuteEmVooAlvo === alvoCfg.indice ||
+                        alvoSelecionado === alvoCfg.indice ||
                         desfechoAnimado?.alvoChute === alvoCfg.indice;
                       const goleiroDefendeuAqui = Boolean(
                         desfechoAnimado?.defesas.includes(alvoCfg.indice) ||
@@ -804,9 +806,11 @@ export default function PaginaPenaltiMico() {
                                 ? 'border-rose-400 bg-rose-500/30 text-rose-200 shadow-[0_0_18px_rgba(244,63,94,0.35)]'
                                 : goleiroDefendeuAqui
                                   ? 'border-rose-500/50 bg-rose-950/50 text-rose-300'
-                                  : clicavel
-                                    ? 'cursor-pointer border-[#D5F108]/55 bg-[#0D1E26]/85 text-white hover:scale-[1.03] hover:border-[#01DA7F] hover:bg-[#133330] active:scale-95'
-                                    : 'border-[#34414D]/75 bg-[#0A151D]/70 text-white/45',
+                                  : selecionandoAgora
+                                    ? 'border-[#D5F108] bg-[#D5F108]/15 text-[#D5F108] ring-1 ring-[#D5F108]/60'
+                                    : clicavel
+                                      ? 'cursor-pointer border-[#D5F108]/55 bg-[#0D1E26]/85 text-white hover:scale-[1.03] hover:border-[#01DA7F] hover:bg-[#133330] active:scale-95'
+                                      : 'border-[#34414D]/75 bg-[#0A151D]/70 text-white/45',
                           )}
                         >
                           {marcadoGolAqui ? (
@@ -853,7 +857,9 @@ export default function PaginaPenaltiMico() {
                         }
                         transition={
                           deltaGoleiro
-                            ? { type: 'spring', stiffness: 320, damping: 22 }
+                            ? desfechoAnimado?.tipo === 'DEFESA'
+                              ? { type: 'spring', stiffness: 440, damping: 24, delay: 0 }
+                              : { type: 'spring', stiffness: 320, damping: 22, delay: 0.04 }
                             : { duration: 1.4, repeat: emPartida ? Infinity : 0 }
                         }
                         className="pointer-events-none relative z-20 flex flex-col items-center"
@@ -904,18 +910,27 @@ export default function PaginaPenaltiMico() {
                               scale: 0.72,
                               rotate: 360,
                             }
-                          : {
-                              x: 0,
-                              y: 0,
-                              scale: 1,
-                              rotate: 0,
-                            }
+                          : preparandoChute
+                            ? {
+                                x: 0,
+                                y: 4,
+                                scale: 1.12,
+                                rotate: 0,
+                              }
+                            : {
+                                x: 0,
+                                y: 0,
+                                scale: 1,
+                                rotate: 0,
+                              }
                       }
-                      transition={{
-                        type: 'spring',
-                        stiffness: 300,
-                        damping: 22,
-                      }}
+                      transition={
+                        deltaBola
+                          ? desfechoAnimado?.tipo === 'DEFESA'
+                            ? { type: 'spring', stiffness: 360, damping: 22, delay: 0.04 }
+                            : { type: 'spring', stiffness: 420, damping: 22, delay: 0 }
+                          : { type: 'spring', stiffness: 460, damping: 24 }
+                      }
                       className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#D5F108] bg-[#090F1F] text-xl shadow-[0_0_20px_rgba(1,218,127,0.45)]"
                     >
                       ⚽
@@ -930,6 +945,11 @@ export default function PaginaPenaltiMico() {
                         initial={{ opacity: 0, scale: 0.8, y: 10 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.9 }}
+                        transition={
+                          desfechoAnimado.tipo === 'DEFESA'
+                            ? { duration: 0.16, delay: 0.1 }
+                            : { duration: 0.16, delay: 0.08 }
+                        }
                         className={cn(
                           'pointer-events-none absolute top-2 z-30 rounded-full px-4 py-1 font-[family-name:var(--font-display)] text-sm font-extrabold shadow-xl',
                           desfechoAnimado.tipo === 'GOL'
@@ -1065,7 +1085,7 @@ export default function PaginaPenaltiMico() {
                             if (partida && partida.status !== 'EM_ANDAMENTO') {
                               setPartida(null);
                               setDesfechoAnimado(null);
-                              setChuteEmVooAlvo(null);
+                              setAlvoSelecionado(null);
                             }
                           }}
                           className={cn(
