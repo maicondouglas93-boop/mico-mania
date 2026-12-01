@@ -124,6 +124,16 @@ function esperarMs(ms: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, ms));
 }
 
+type FaseGradeOlimpo =
+  | 'PARADA'
+  | 'SAINDO'
+  | 'CAINDO'
+  | 'DESTACANDO'
+  | 'EXPLODINDO'
+  | 'RAIO';
+
+const TODAS_POSICOES_OLIMPO = Array.from({ length: 30 }, (_, i) => i);
+
 export default function PaginaMicoOlimpo() {
   useAudioJogo('mico-olimpo');
   const { usuario, token, atualizarSaldoLocal } = useAutenticacao();
@@ -137,6 +147,15 @@ export default function PaginaMicoOlimpo() {
   const [gradeVisivel, setGradeVisivel] = useState<CelulaMicoOlimpo[]>(
     GRADE_PREVIEW_OLIMPO,
   );
+  const [faseGrade, setFaseGrade] = useState<FaseGradeOlimpo>('PARADA');
+  const [geracaoQueda, setGeracaoQueda] = useState(0);
+  const [posicoesCaindo, setPosicoesCaindo] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [posicoesExplodindo, setPosicoesExplodindo] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [flashRaio, setFlashRaio] = useState(false);
   const [posicoesDestacadas, setPosicoesDestacadas] = useState<Set<number>>(
     () => new Set(),
   );
@@ -280,26 +299,46 @@ export default function PaginaMicoOlimpo() {
       sessaoApos: SessaoBonusMicoOlimpoPublica | null,
       sessaoAntes: SessaoBonusMicoOlimpoPublica | null,
     ) => {
-      const passoBaseMs = modoTurbo ? 160 : 420;
-      const passoLimpaMs = modoTurbo ? 120 : 320;
+      const destaqueMs = modoTurbo ? 220 : 460;
+      const explosaoMs = modoTurbo ? 150 : 260;
+      const quedaCascataMs = modoTurbo ? 200 : 380;
 
+      // 1. Queda inicial em cascata coluna por coluna
       setGanhoRodadaAtual(0);
       setPosicoesDestacadas(new Set());
+      setPosicoesExplodindo(new Set());
       setOrbesAtivos(new Set());
+      setFlashRaio(false);
       setMensagemGrandePremio(null);
       setGradeVisivel(resultado.gradeInicial);
-      tocarParadaRolo(1);
+      setPosicoesCaindo(new Set(TODAS_POSICOES_OLIMPO));
+      setGeracaoQueda((g) => g + 1);
+      setFaseGrade('CAINDO');
+      tocarParadaRolo(0);
 
-      await esperarMs(modoTurbo ? 150 : 320);
+      setTimeout(() => {
+        if (montadoRef.current) tocarParadaRolo(1);
+      }, modoTurbo ? 60 : 120);
+      setTimeout(() => {
+        if (montadoRef.current) tocarParadaRolo(2);
+      }, modoTurbo ? 120 : 240);
+
+      await esperarMs(modoTurbo ? 240 : 520);
       if (!montadoRef.current) return;
 
       let acumuladoCascatas = 0;
 
-      for (const etapa of resultado.etapas) {
+      // 2. Cascatas: destaque -> explosão -> queda por gravidade e reposição pelo topo
+      for (let i = 0; i < resultado.etapas.length; i += 1) {
+        const etapa = resultado.etapas[i]!;
         if (!montadoRef.current) return;
-        setGradeVisivel(etapa.gradeAntes);
+
         const setEliminadas = new Set(etapa.posicoesEliminadas);
+        setGradeVisivel(etapa.gradeAntes);
+        setPosicoesCaindo(new Set());
+        setPosicoesExplodindo(new Set());
         setPosicoesDestacadas(setEliminadas);
+        setFaseGrade('DESTACANDO');
 
         acumuladoCascatas += etapa.ganhoEtapaCentavos / 100;
         setGanhoRodadaAtual(acumuladoCascatas);
@@ -313,17 +352,55 @@ export default function PaginaMicoOlimpo() {
         setEtapaTexto(`Cascata ${etapa.indiceEtapa}: ${resumoComb}`);
         tocarCascataOlimpo(etapa.indiceEtapa);
 
-        await esperarMs(passoBaseMs);
+        await esperarMs(destaqueMs);
         if (!montadoRef.current) return;
+
+        setPosicoesExplodindo(setEliminadas);
+        setFaseGrade('EXPLODINDO');
+
+        await esperarMs(explosaoMs);
+        if (!montadoRef.current) return;
+
+        const proximaGrade =
+          resultado.etapas[i + 1]?.gradeAntes ?? resultado.gradeFinal;
+        const proximasCaindo = new Set<number>();
+        for (let col = 0; col < 6; col += 1) {
+          let maiorLinha = -1;
+          for (const pos of etapa.posicoesEliminadas) {
+            if (pos % 6 === col) {
+              const row = Math.floor(pos / 6);
+              if (row > maiorLinha) maiorLinha = row;
+            }
+          }
+          if (maiorLinha >= 0) {
+            for (let row = 0; row <= maiorLinha; row += 1) {
+              proximasCaindo.add(row * 6 + col);
+            }
+          }
+        }
+
         setPosicoesDestacadas(new Set());
-        await esperarMs(passoLimpaMs);
+        setPosicoesExplodindo(new Set());
+        setGradeVisivel(proximaGrade);
+        setPosicoesCaindo(proximasCaindo);
+        setGeracaoQueda((g) => g + 1);
+        setFaseGrade('CAINDO');
+        tocarParadaRolo(2);
+
+        await esperarMs(quedaCascataMs);
       }
 
       if (!montadoRef.current) return;
+      setPosicoesCaindo(new Set());
+      setPosicoesExplodindo(new Set());
+      setPosicoesDestacadas(new Set());
       setGradeVisivel(resultado.gradeFinal);
 
+      // 3. Impacto dos orbes multiplicadores com raio do Mico Rei
       if (resultado.ganhoCascatasCentavos > 0 && resultado.somaOrbesGiro > 0) {
         setEstadoMicoRei('raio');
+        setFlashRaio(true);
+        setFaseGrade('RAIO');
         setOrbesAtivos(
           new Set(resultado.orbesMultiplicadores.map((o) => o.posicao)),
         );
@@ -331,7 +408,10 @@ export default function PaginaMicoOlimpo() {
         setEtapaTexto(
           `Raio do Mico Rei! ${formatarBrl(resultado.ganhoCascatasCentavos / 100)} × ${resultado.multiplicadorAplicado}×`,
         );
-        await esperarMs(modoTurbo ? 260 : 580);
+        await esperarMs(modoTurbo ? 300 : 680);
+        if (montadoRef.current) {
+          setFlashRaio(false);
+        }
       }
 
       if (!montadoRef.current) return;
@@ -403,6 +483,9 @@ export default function PaginaMicoOlimpo() {
       aplicarSaldoPendente();
       setEtapaTexto(null);
       setOrbesAtivos(new Set());
+      setFaseGrade('PARADA');
+      setPosicoesCaindo(new Set());
+      setPosicoesExplodindo(new Set());
     },
     [modoTurbo, aplicarSaldoPendente],
   );
@@ -430,6 +513,13 @@ export default function PaginaMicoOlimpo() {
     setOverlayBonus(null);
     setMostrarCelebracao(false);
     setMensagemGrandePremio(null);
+    setPosicoesDestacadas(new Set());
+    setPosicoesExplodindo(new Set());
+    setPosicoesCaindo(new Set());
+    setOrbesAtivos(new Set());
+    setFlashRaio(false);
+    setGanhoRodadaAtual(0);
+    setFaseGrade('SAINDO');
     girandoRef.current = true;
     setGirando(true);
     tocarFicha();
@@ -437,15 +527,20 @@ export default function PaginaMicoOlimpo() {
 
     try {
       const sessaoAntes = sessaoBonus;
-      const resposta = emBonusAgora
-        ? await girarBonusMicoOlimpo(token, {
+      const requisicao = emBonusAgora
+        ? girarBonusMicoOlimpo(token, {
             sessaoBonusId: sessaoBonus.id,
             chaveIdempotencia: `olimpo-bonus-ui-${crypto.randomUUID()}`,
           })
-        : await girarMicoOlimpo(token, {
+        : girarMicoOlimpo(token, {
             valorApostado: Number(valorApostado),
             chaveIdempotencia: `olimpo-ui-${crypto.randomUUID()}`,
           });
+
+      const [resposta] = await Promise.all([
+        requisicao,
+        esperarMs(modoTurbo ? 180 : 340),
+      ]);
 
       saldoPendenteRef.current = resposta.saldo;
       await reproduzirCascatas(
@@ -457,6 +552,7 @@ export default function PaginaMicoOlimpo() {
       return true;
     } catch (err) {
       aplicarSaldoPendente();
+      setFaseGrade('PARADA');
       const msg =
         err instanceof ErroApi
           ? err.message
@@ -481,6 +577,7 @@ export default function PaginaMicoOlimpo() {
     reproduzirCascatas,
     carregarHistorico,
     filtroHistorico,
+    modoTurbo,
     notificar,
   ]);
 
@@ -807,24 +904,69 @@ export default function PaginaMicoOlimpo() {
             </div>
 
             {/* Grade 6 Colunas x 5 Linhas */}
-            <div className="relative rounded-2xl border-2 border-[#FFB800]/50 bg-[#080E1A]/90 p-1.5 shadow-[inset_0_0_32px_rgba(147,51,234,0.22)] sm:p-2.5">
+            <div className="relative overflow-hidden rounded-2xl border-2 border-[#FFB800]/50 bg-[#080E1A]/90 p-1.5 shadow-[inset_0_0_32px_rgba(147,51,234,0.22)] sm:p-2.5">
               <div className="grid grid-cols-6 gap-1 sm:gap-2">
                 {gradeVisivel.map((celula, idx) => {
+                  const col = idx % 6;
+                  const row = Math.floor(idx / 6);
+                  const estaCaindo =
+                    faseGrade === 'CAINDO' && posicoesCaindo.has(idx);
+                  const explodindo =
+                    faseGrade === 'EXPLODINDO' && posicoesExplodindo.has(idx);
                   const destacada = posicoesDestacadas.has(idx);
                   const orbeAtivo = orbesAtivos.has(idx);
                   const ehScatter = celula.simbolo === 'SCATTER_MICO_REI';
+
+                  const animacaoCelula =
+                    faseGrade === 'SAINDO'
+                      ? { y: 260, opacity: 0, scale: 0.92, rotate: 0 }
+                      : explodindo
+                        ? { scale: 0.1, opacity: 0, rotate: 18, y: 0 }
+                        : destacada
+                          ? { y: 0, opacity: 1, scale: [1, 1.16, 1.06], rotate: 0 }
+                          : orbeAtivo
+                            ? { y: 0, opacity: 1, scale: [1, 1.28, 1.12], rotate: 0 }
+                            : { y: 0, opacity: 1, scale: 1, rotate: 0 };
+
+                  const transicaoCelula =
+                    faseGrade === 'SAINDO'
+                      ? {
+                          duration: modoTurbo ? 0.16 : 0.28,
+                          delay: col * 0.028 + (4 - row) * 0.015,
+                          ease: 'easeIn' as const,
+                        }
+                      : explodindo
+                        ? {
+                            duration: modoTurbo ? 0.14 : 0.24,
+                            ease: 'easeIn' as const,
+                          }
+                        : estaCaindo
+                          ? {
+                              type: 'spring' as const,
+                              stiffness: 320,
+                              damping: 24,
+                              delay:
+                                col * (modoTurbo ? 0.022 : 0.055) +
+                                (4 - row) * (modoTurbo ? 0.01 : 0.022),
+                            }
+                          : { duration: modoTurbo ? 0.14 : 0.22 };
+
                   return (
                     <motion.div
-                      key={`${idx}-${celula.simbolo}-${celula.multiplicador ?? 0}`}
-                      initial={{ y: -12, opacity: 0.7 }}
-                      animate={{
-                        y: 0,
-                        opacity: 1,
-                        scale: destacada || orbeAtivo ? 1.09 : 1,
-                      }}
-                      transition={{ duration: modoTurbo ? 0.12 : 0.22 }}
+                      key={estaCaindo ? `${idx}-q${geracaoQueda}` : `${idx}`}
+                      initial={
+                        estaCaindo
+                          ? {
+                              y: -(180 + (4 - row) * 28),
+                              opacity: 0,
+                              scale: 0.92,
+                            }
+                          : false
+                      }
+                      animate={animacaoCelula}
+                      transition={transicaoCelula}
                       className={cn(
-                        'relative flex aspect-square items-center justify-center rounded-xl border p-1 transition-all',
+                        'relative flex aspect-square items-center justify-center rounded-xl border p-1 transition-colors',
                         destacada
                           ? 'border-[#01DA7F] bg-[#01DA7F]/25 shadow-[0_0_16px_rgba(1,218,127,0.55)]'
                           : orbeAtivo
@@ -843,6 +985,33 @@ export default function PaginaMicoOlimpo() {
                   );
                 })}
               </div>
+
+              {/* Flash e Raio Elétrico ao Coletar Multiplicadores */}
+              <AnimatePresence>
+                {flashRaio && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: [0, 0.95, 0.35, 0.85, 0] }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: modoTurbo ? 0.28 : 0.6 }}
+                    className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[radial-gradient(circle_at_center,_rgba(255,214,10,0.32),_rgba(147,51,234,0.16)_60%,_transparent)]"
+                  >
+                    <svg
+                      viewBox="0 0 200 140"
+                      className="h-full w-full opacity-85"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M115 4 L86 58 L108 58 L72 136 L128 70 L102 70 Z"
+                        fill="#FEF08A"
+                        stroke="#F59E0B"
+                        strokeWidth="3"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Overlays de Entrada e Saída do Bônus */}
               <AnimatePresence>
