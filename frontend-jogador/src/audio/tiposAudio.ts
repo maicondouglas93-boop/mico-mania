@@ -20,7 +20,8 @@ export type TrilhaMusicaId =
   | 'penalti'
   | 'keno'
   | 'raspadinha'
-  | 'hilo';
+  | 'hilo'
+  | 'mico-olimpo';
 
 export type EfeitoSonoroId =
   | 'ui-clique'
@@ -67,7 +68,8 @@ export type GrupoEfeitosId =
   | 'penalti'
   | 'keno'
   | 'raspadinha'
-  | 'hilo';
+  | 'hilo'
+  | 'mico-olimpo';
 
 export type IdLoopAudio = 'crash-motor' | 'roleta-giro';
 

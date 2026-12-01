@@ -2016,3 +2016,225 @@ export function listarHistoricoHiLo(
     { token },
   );
 }
+
+// ============================================================================
+// Mico Olimpo (Slot 6x5 Scatter Pays • Cascatas • Multiplicadores • Free Spins)
+// ============================================================================
+
+export type SimboloPagadorOlimpo =
+  | 'COROA_SOLAR'
+  | 'AMPULHETA_ASTRAL'
+  | 'ANEL_TROVAO'
+  | 'CALICE_ESMERALDA'
+  | 'GEMA_RUBI'
+  | 'GEMA_AMETISTA'
+  | 'GEMA_SAFIRA'
+  | 'GEMA_ESMERALDA'
+  | 'GEMA_AMBAR';
+
+export type SimboloMicoOlimpo =
+  | SimboloPagadorOlimpo
+  | 'SCATTER_MICO_REI'
+  | 'MULTIPLICADOR';
+
+export type ModoGiroMicoOlimpo = 'BASE' | 'BONUS';
+export type ModoHistoricoMicoOlimpo = 'TODOS' | ModoGiroMicoOlimpo;
+
+export interface CelulaMicoOlimpo {
+  simbolo: SimboloMicoOlimpo;
+  multiplicador?: number;
+}
+
+export interface CombinacaoOlimpo {
+  simbolo: SimboloPagadorOlimpo;
+  quantidade: number;
+  posicoes: number[];
+  multiplicadorAposta: number;
+  premioCentavos: number;
+}
+
+export interface EtapaCascataOlimpo {
+  indiceEtapa: number;
+  gradeAntes: CelulaMicoOlimpo[];
+  combinacoes: CombinacaoOlimpo[];
+  posicoesEliminadas: number[];
+  ganhoEtapaCentavos: number;
+  novasCelulasPorColuna: CelulaMicoOlimpo[][];
+}
+
+export interface OrbeMultiplicadorOlimpo {
+  posicao: number;
+  valor: number;
+}
+
+export interface ResultadoGiroMotorOlimpo {
+  modo: ModoGiroMicoOlimpo;
+  valorApostaBaseCentavos: number;
+  gradeInicial: CelulaMicoOlimpo[];
+  gradeFinal: CelulaMicoOlimpo[];
+  etapas: EtapaCascataOlimpo[];
+  totalCascatas: number;
+  ganhoCascatasCentavos: number;
+  orbesMultiplicadores: OrbeMultiplicadorOlimpo[];
+  somaOrbesGiro: number;
+  multiplicadorBonusAnterior: number;
+  multiplicadorBonusAtual: number;
+  multiplicadorAplicado: number;
+  ganhoAposMultiplicadorCentavos: number;
+  scattersPosicoes: number[];
+  quantidadeScatters: number;
+  premioScatterCentavos: number;
+  ativouRodadasGratis: boolean;
+  rodadasGratisConcedidas: number;
+  ganhoTotalCentavos: number;
+  multiplicadorEfetivo: number;
+  limitadoAoTeto: boolean;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+}
+
+export interface GiroBonusResumoOlimpo {
+  numeroGiro: number;
+  totalCascatas: number;
+  ganhoCascatasCentavos: number;
+  somaOrbesGiro: number;
+  multiplicadorAcumuladoApos: number;
+  ganhoTotalCentavos: number;
+  retriggerRodadas: number;
+  criadoEm: string;
+}
+
+export interface SessaoBonusMicoOlimpoPublica {
+  id: string;
+  usuarioId: string;
+  status: 'ATIVO' | 'CONCLUIDO';
+  valorApostaBase: number;
+  rodadasTotais: number;
+  rodadasRestantes: number;
+  rodadasExecutadas: number;
+  multiplicadorAcumulado: number;
+  ganhoTotalAcumulado: number;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  rodadaOrigemId: string;
+  girosBonus: GiroBonusResumoOlimpo[];
+  criadoEm: string;
+  encerradaEm: string | null;
+}
+
+export interface LinhaTabelaPagamentoOlimpo {
+  simbolo: SimboloPagadorOlimpo;
+  rotulo: string;
+  tier: 'PREMIUM' | 'GEMA';
+  pesoBase: number;
+  pesoBonus: number;
+  multiplicador8a9: number;
+  multiplicador10a11: number;
+  multiplicador12Mais: number;
+}
+
+export interface RegrasMicoOlimpo {
+  jogo: 'MICO_OLIMPO';
+  nomeExibicao: string;
+  descricaoRegras: string;
+  colunas: number;
+  linhas: number;
+  minimoSimbolosCombinacao: number;
+  multiplicadorMaximo: number;
+  volatilidade: string;
+  moeda: 'BRL';
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+  };
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  rng: string;
+  rodadasGratis: {
+    scattersAtivacao: number;
+    rodadasIniciais: number;
+    scattersRetrigger: number;
+    rodadasRetrigger: number;
+    pagamentosScatter: {
+      quatro: number;
+      cinco: number;
+      seisOuMais: number;
+    };
+  };
+  valoresOrbesMultiplicadores: number[];
+  tabelaPagamentos: LinhaTabelaPagamentoOlimpo[];
+}
+
+export interface RodadaMicoOlimpoRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'MICO_OLIMPO';
+  modo: ModoGiroMicoOlimpo;
+  valorApostado: number;
+  valorApostaBase: number;
+  multiplicadorAplicado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  resultado: ResultadoGiroMotorOlimpo;
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoGiroMicoOlimpo {
+  rodada: RodadaMicoOlimpoRegistro;
+  sessaoBonus: SessaoBonusMicoOlimpoPublica | null;
+  saldo: ResumoSaldo;
+  idempotente: boolean;
+}
+
+export function obterRegrasMicoOlimpo(): Promise<RegrasMicoOlimpo> {
+  return requisitar('/api/jogos/mico-olimpo/regras');
+}
+
+export function obterEstadoMicoOlimpo(token: string): Promise<{
+  sessaoBonusAtiva: SessaoBonusMicoOlimpoPublica | null;
+}> {
+  return requisitar('/api/jogos/mico-olimpo/estado', { token });
+}
+
+export function girarMicoOlimpo(
+  token: string,
+  dados: {
+    valorApostado: number;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoGiroMicoOlimpo> {
+  return requisitar('/api/jogos/mico-olimpo/girar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function girarBonusMicoOlimpo(
+  token: string,
+  dados: {
+    sessaoBonusId?: string;
+    chaveIdempotencia?: string;
+  } = {},
+): Promise<ResultadoGiroMicoOlimpo> {
+  return requisitar('/api/jogos/mico-olimpo/girar-bonus', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoMicoOlimpo(
+  token: string,
+  pagina = 1,
+  limite = 10,
+  modo: ModoHistoricoMicoOlimpo = 'TODOS',
+): Promise<ResultadoPaginado<RodadaMicoOlimpoRegistro>> {
+  return requisitar(
+    `/api/jogos/mico-olimpo/historico?pagina=${pagina}&limite=${limite}&modo=${modo}`,
+    { token },
+  );
+}

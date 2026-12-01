@@ -7,6 +7,7 @@ import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
 import { obterRegrasHiLo } from '../src/utilitarios/hiloMico';
+import { obterRegrasMicoOlimpo } from '../src/utilitarios/micoOlimpo';
 import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
 import { obterRegrasRaspadinha } from '../src/utilitarios/raspadinhaMico';
 import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
@@ -389,6 +390,32 @@ async function executarSemente(): Promise<void> {
       },
     });
 
+    const regrasMicoOlimpo = obterRegrasMicoOlimpo();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'MICO_OLIMPO',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'MICO_OLIMPO',
+        versao: 1,
+        nomeExibicao: regrasMicoOlimpo.nomeExibicao,
+        descricaoRegras: regrasMicoOlimpo.descricaoRegras,
+        rtpTeoricoPercentual:
+          regrasMicoOlimpo.rtpTeoricoPercentual.toFixed(4),
+        margemCasaPercentual:
+          regrasMicoOlimpo.margemCasaPercentual.toFixed(4),
+        apostaMinima: regrasMicoOlimpo.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasMicoOlimpo.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasMicoOlimpo as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
     await prisma.configuracaoIndicacao.upsert({
       where: { id: 'padrao' },
       update: {},
@@ -404,7 +431,7 @@ async function executarSemente(): Promise<void> {
     });
 
     console.info(
-      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO, CRASH_FOGUETE, PLINKO, TORRE_MICO, RODA_MICO, PENALTI_MICO, KENO_MICO, RASPADINHA_MICO e HILO_MICO).',
+      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO, CRASH_FOGUETE, PLINKO, TORRE_MICO, RODA_MICO, PENALTI_MICO, KENO_MICO, RASPADINHA_MICO, HILO_MICO e MICO_OLIMPO).',
     );
   } finally {
     await prisma.$disconnect();

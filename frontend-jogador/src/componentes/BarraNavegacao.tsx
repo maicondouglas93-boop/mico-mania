@@ -32,6 +32,7 @@ import {
   VolumeX,
   Wallet,
   X,
+  Zap,
 } from 'lucide-react';
 import { Botao, classesBotao, Esqueleto } from '@/componentes/ui/indice';
 import { useAudio } from '@/audio/AudioContexto';
@@ -44,6 +45,12 @@ import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
+  {
+    href: '/jogos/mico-olimpo',
+    rotulo: 'Mico Olimpo',
+    imagem: '/imagens/jogo-mico-olimpo.jpg',
+    icone: Zap,
+  },
   {
     href: '/jogos/hilo',
     rotulo: 'Hi-Lo do Mico',

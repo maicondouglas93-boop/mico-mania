@@ -12,6 +12,7 @@ import { paraCentavos } from '../src/utilitarios/moeda';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
 import { obterRegrasHiLo } from '../src/utilitarios/hiloMico';
+import { obterRegrasMicoOlimpo } from '../src/utilitarios/micoOlimpo';
 import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
 import { obterRegrasRaspadinha } from '../src/utilitarios/raspadinhaMico';
 import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
@@ -317,6 +318,26 @@ async function iniciarServidorMemoria(): Promise<void> {
       apostaMinimaCentavos: Math.round(regrasHiLo.limitesAposta.minima * 100),
       apostaMaximaCentavos: Math.round(regrasHiLo.limitesAposta.maxima * 100),
       parametros: regrasHiLo as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('MICO_OLIMPO')) {
+    const regrasOlimpo = obterRegrasMicoOlimpo();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'MICO_OLIMPO',
+      nomeExibicao: regrasOlimpo.nomeExibicao,
+      descricaoRegras: regrasOlimpo.descricaoRegras,
+      rtpTeoricoPercentual: regrasOlimpo.rtpTeoricoPercentual,
+      margemCasaPercentual: regrasOlimpo.margemCasaPercentual,
+      apostaMinimaCentavos: Math.round(
+        regrasOlimpo.limitesAposta.minima * 100,
+      ),
+      apostaMaximaCentavos: Math.round(
+        regrasOlimpo.limitesAposta.maxima * 100,
+      ),
+      parametros: regrasOlimpo as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });

@@ -304,3 +304,25 @@ export function tocarPularCarta(): void {
 export function tocarErroCarta(): void {
   gerenciadorAudio.tocarEfeito('torre-armadilha', { throttleMs: 250 });
 }
+
+// ---------- Mico Olimpo ----------
+
+export function tocarCascataOlimpo(etapa: number): void {
+  const rate = 0.94 + Math.min(8, Math.max(0, etapa - 1)) * 0.06;
+  gerenciadorAudio.tocarEfeito('minas-gema', {
+    playbackRate: rate,
+    throttleMs: 60,
+  });
+}
+
+export function tocarRaioOlimpo(): void {
+  gerenciadorAudio.tocarEfeito('crash-explosao', {
+    volume: 0.72,
+    playbackRate: 1.28,
+    throttleMs: 120,
+  });
+}
+
+export function tocarBonusOlimpo(): void {
+  gerenciadorAudio.tocarEfeito('slot-bonus', { throttleMs: 250 });
+}

@@ -50,6 +50,7 @@ enum TipoJogo {
   KENO_MICO
   RASPADINHA_MICO
   HILO_MICO
+  MICO_OLIMPO
 
   @@map("tipos_jogo")
 }
@@ -120,6 +121,14 @@ enum StatusPartidaHiLo {
   DERROTA_PALPITE
 
   @@map("status_partida_hilo")
+}
+
+/// Ciclo de vida de uma sessão de Rodadas Grátis (Bônus) do Mico Olimpo.
+enum StatusBonusMicoOlimpo {
+  ATIVO
+  CONCLUIDO
+
+  @@map("status_bonus_mico_olimpo")
 }
 
 /// Tipos de chave Pix aceitos nas solicitações de saque manual.
@@ -234,6 +243,7 @@ model Usuario {
   partidasTorre             PartidaTorre[]
   partidasPenalti           PartidaPenalti[]
   partidasHiLo              PartidaHiLo[]
+  sessoesBonusMicoOlimpo    SessaoBonusMicoOlimpo[]
   partidasCrash             PartidaCrash[]
   depositosPix              DepositoPix[]
   codigosRecuperacao        CodigoRecuperacaoSenha[] @relation("CodigosRecuperacaoUsuario")
@@ -523,6 +533,31 @@ model PartidaHiLo {
   @@index([usuarioId, status])
   @@index([usuarioId, criadoEm])
   @@map("partidas_hilo")
+}
+
+/// Sessão persistida de Rodadas Grátis do slot Mico Olimpo com multiplicador global acumulado.
+model SessaoBonusMicoOlimpo {
+  id                     String                @id @default(uuid())
+  usuarioId              String                @map("usuario_id")
+  status                 StatusBonusMicoOlimpo @default(ATIVO)
+  valorApostaBase        Decimal               @map("valor_aposta_base") @db.Decimal(18, 2)
+  rodadasTotais          Int                   @map("rodadas_totais")
+  rodadasRestantes       Int                   @map("rodadas_restantes")
+  rodadasExecutadas      Int                   @default(0) @map("rodadas_executadas")
+  multiplicadorAcumulado Int                   @default(0) @map("multiplicador_acumulado")
+  ganhoTotalAcumulado    Decimal               @default(0.00) @map("ganho_total_acumulado") @db.Decimal(18, 2)
+  rtpTeoricoPercentual   Decimal               @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  margemCasaPercentual   Decimal               @map("margem_casa_percentual") @db.Decimal(7, 4)
+  rodadaOrigemId         String                @unique @map("rodada_origem_id")
+  girosBonusJson         Json                  @map("giros_bonus_json")
+  criadoEm               DateTime              @default(now()) @map("criado_em")
+  encerradaEm            DateTime?             @map("encerrada_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([usuarioId, status])
+  @@index([usuarioId, criadoEm])
+  @@map("sessoes_bonus_mico_olimpo")
 }
 
 /// Partida persistida do Crash Foguete com compromisso SHA-256 pré-voo.

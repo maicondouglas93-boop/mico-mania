@@ -72,6 +72,12 @@ import {
   StatusPartidaHiLoSistema,
 } from '../../src/modelos/hiloMicoModelo';
 import {
+  GiroBonusResumo,
+  RepositorioMicoOlimpo,
+  RodadaMicoOlimpoRegistro,
+  SessaoBonusMicoOlimpoPublica,
+} from '../../src/modelos/micoOlimpoModelo';
+import {
   DepositoPixRegistro,
   RepositorioDeposito,
 } from '../../src/modelos/depositoModelo';
@@ -167,6 +173,7 @@ export type RodadaGenericaRegistro =
   | RodadaRaspadinhaRegistro
   | RodadaPenaltiRegistro
   | RodadaHiLoRegistro
+  | RodadaMicoOlimpoRegistro
   | RodadaCrashRegistro;
 
 export interface BancoMemoriaTeste {
@@ -318,6 +325,28 @@ export function criarBancoMemoriaTeste(
     iniciadoEm: string;
     encerradaEm: string | null;
   }> = [];
+  const sessoesBonusMicoOlimpo: SessaoBonusMicoOlimpoPublica[] = [];
+  const filasTravaOlimpo = new Map<string, Promise<void>>();
+  const executarComTravaOlimpo = async <T>(
+    usuarioId: string,
+    fn: () => Promise<T> | T,
+  ): Promise<T> => {
+    const anterior = filasTravaOlimpo.get(usuarioId) ?? Promise.resolve();
+    let liberar!: () => void;
+    const atual = new Promise<void>((res) => {
+      liberar = res;
+    });
+    filasTravaOlimpo.set(
+      usuarioId,
+      anterior.then(() => atual),
+    );
+    await anterior;
+    try {
+      return await fn();
+    } finally {
+      liberar();
+    }
+  };
   let contadorTempoMs = Date.now();
   const lancamentosCaixaEmpresa: LancamentoCaixaEmpresaRegistro[] = [];
 
@@ -4177,6 +4206,375 @@ export function criarBancoMemoriaTeste(
     },
   };
 
+  const repositorioMicoOlimpo: RepositorioMicoOlimpo = {
+    async obterBonusAtivo(usuarioId) {
+      const ativa = [...sessoesBonusMicoOlimpo]
+        .reverse()
+        .find((s) => s.usuarioId === usuarioId && s.status === 'ATIVO');
+      return ativa
+        ? {
+            ...ativa,
+            girosBonus: [...ativa.girosBonus],
+          }
+        : null;
+    },
+
+    async executarGiroBase(comando) {
+      return executarComTravaOlimpo(comando.usuarioId, () => {
+        const existente = rodadas.find(
+          (r): r is RodadaMicoOlimpoRegistro =>
+            r.chaveIdempotencia === comando.chaveIdempotencia,
+        );
+        if (existente) {
+          if (
+            existente.usuarioId !== comando.usuarioId ||
+            existente.tipoJogo !== 'MICO_OLIMPO'
+          ) {
+            throw new ErroAplicacao(
+              'Chave de idempotência já utilizada por outra operação.',
+              409,
+              'CONFLITO_IDEMPOTENCIA',
+            );
+          }
+          const usuarioAtual = usuarios.get(comando.usuarioId)!;
+          const sessaoVinculada =
+            sessoesBonusMicoOlimpo.find((s) => s.rodadaOrigemId === existente.id) ??
+            sessoesBonusMicoOlimpo.find(
+              (s) => s.usuarioId === comando.usuarioId && s.status === 'ATIVO',
+            ) ??
+            null;
+          return {
+            rodada: existente,
+            sessaoBonus: sessaoVinculada,
+            saldo: {
+              saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+              saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+              moeda: 'BRL',
+            },
+            idempotente: true,
+          };
+        }
+
+        const usuario = usuarios.get(comando.usuarioId);
+        if (!usuario) {
+          throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+        }
+        if (!usuario.ativo) {
+          throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+        }
+
+        const bonusAtivo = sessoesBonusMicoOlimpo.find(
+          (s) => s.usuarioId === comando.usuarioId && s.status === 'ATIVO',
+        );
+        if (bonusAtivo) {
+          throw new ErroAplicacao(
+            'Você possui Rodadas Grátis ativas no Mico Olimpo. Conclua o bônus antes de realizar novos giros pagos.',
+            409,
+            'BONUS_ATIVO_EM_ANDAMENTO',
+          );
+        }
+
+        if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+          throw new ErroAplicacao(
+            'Saldo disponível insuficiente para girar no Mico Olimpo.',
+            422,
+            'SALDO_INSUFICIENTE',
+          );
+        }
+
+        const resultado = comando.avaliarGiro();
+        const saldoInicial = usuario.saldoDisponivelCentavos;
+        const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+        const saldoFinal = saldoAposDebito + resultado.ganhoTotalCentavos;
+        usuario.saldoDisponivelCentavos = saldoFinal;
+
+        const rodadaId = randomUUID();
+        const agora = proximoTimestamp();
+        const rodada: RodadaMicoOlimpoRegistro = {
+          id: rodadaId,
+          usuarioId: usuario.id,
+          tipoJogo: 'MICO_OLIMPO',
+          modo: 'BASE',
+          valorApostado: deCentavos(comando.valorApostadoCentavos),
+          valorApostaBase: deCentavos(comando.valorApostadoCentavos),
+          multiplicadorAplicado: resultado.multiplicadorEfetivo,
+          valorPremio: deCentavos(resultado.ganhoTotalCentavos),
+          lucroLiquido: deCentavos(
+            resultado.ganhoTotalCentavos - comando.valorApostadoCentavos,
+          ),
+          rtpTeoricoPercentual: resultado.rtpTeoricoPercentual,
+          margemCasaPercentual: resultado.margemCasaPercentual,
+          resultado,
+          chaveIdempotencia: comando.chaveIdempotencia,
+          criadoEm: agora,
+        };
+        rodadas.push(rodada);
+
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'APOSTA_DEBITADA',
+          valor: deCentavos(-comando.valorApostadoCentavos),
+          saldoAnterior: deCentavos(saldoInicial),
+          saldoPosterior: deCentavos(saldoAposDebito),
+          referenciaId: rodadaId,
+          chaveIdempotencia: `mico-olimpo:aposta:${rodadaId}`,
+          descricao: 'Débito de giro no Mico Olimpo',
+          metadados: { rodadaId, tipoJogo: 'MICO_OLIMPO', modo: 'BASE' },
+          criadoEm: agora,
+        });
+
+        if (resultado.ganhoTotalCentavos > 0) {
+          lancamentos.push({
+            id: randomUUID(),
+            usuarioId: usuario.id,
+            tipo: 'PREMIO_CREDITADO',
+            valor: deCentavos(resultado.ganhoTotalCentavos),
+            saldoAnterior: deCentavos(saldoAposDebito),
+            saldoPosterior: deCentavos(saldoFinal),
+            referenciaId: rodadaId,
+            chaveIdempotencia: `rodada:premio:${rodadaId}`,
+            descricao: `Prêmio Mico Olimpo (${resultado.multiplicadorEfetivo.toFixed(2)}x)`,
+            metadados: { rodadaId, tipoJogo: 'MICO_OLIMPO', modo: 'BASE' },
+            criadoEm: agora,
+          });
+        }
+
+        let sessaoBonus: SessaoBonusMicoOlimpoPublica | null = null;
+        if (resultado.ativouRodadasGratis) {
+          sessaoBonus = {
+            id: randomUUID(),
+            usuarioId: usuario.id,
+            status: 'ATIVO',
+            valorApostaBase: deCentavos(comando.valorApostadoCentavos),
+            rodadasTotais: resultado.rodadasGratisConcedidas,
+            rodadasRestantes: resultado.rodadasGratisConcedidas,
+            rodadasExecutadas: 0,
+            multiplicadorAcumulado: 0,
+            ganhoTotalAcumulado: deCentavos(resultado.ganhoTotalCentavos),
+            rtpTeoricoPercentual: resultado.rtpTeoricoPercentual,
+            margemCasaPercentual: resultado.margemCasaPercentual,
+            rodadaOrigemId: rodadaId,
+            girosBonus: [],
+            criadoEm: agora,
+            encerradaEm: null,
+          };
+          sessoesBonusMicoOlimpo.push(sessaoBonus);
+        }
+
+        return {
+          rodada,
+          sessaoBonus: sessaoBonus
+            ? { ...sessaoBonus, girosBonus: [...sessaoBonus.girosBonus] }
+            : null,
+          saldo: {
+            saldoDisponivel: deCentavos(saldoFinal),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: false,
+        };
+      });
+    },
+
+    async executarGiroBonus(comando) {
+      return executarComTravaOlimpo(comando.usuarioId, () => {
+        const existente = rodadas.find(
+          (r): r is RodadaMicoOlimpoRegistro =>
+            r.chaveIdempotencia === comando.chaveIdempotencia,
+        );
+        if (existente) {
+          if (
+            existente.usuarioId !== comando.usuarioId ||
+            existente.tipoJogo !== 'MICO_OLIMPO'
+          ) {
+            throw new ErroAplicacao(
+              'Chave de idempotência já utilizada por outra operação.',
+              409,
+              'CONFLITO_IDEMPOTENCIA',
+            );
+          }
+          const usuarioAtual = usuarios.get(comando.usuarioId)!;
+          const sessaoExistente =
+            sessoesBonusMicoOlimpo.find(
+              (s) => s.usuarioId === comando.usuarioId,
+            ) ?? null;
+          return {
+            rodada: existente,
+            sessaoBonus: sessaoExistente
+              ? {
+                  ...sessaoExistente,
+                  girosBonus: [...sessaoExistente.girosBonus],
+                }
+              : null,
+            saldo: {
+              saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+              saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+              moeda: 'BRL',
+            },
+            idempotente: true,
+          };
+        }
+
+        const usuario = usuarios.get(comando.usuarioId);
+        if (!usuario) {
+          throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+        }
+        if (!usuario.ativo) {
+          throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+        }
+
+        const sessao = comando.sessaoBonusId
+          ? sessoesBonusMicoOlimpo.find((s) => s.id === comando.sessaoBonusId)
+          : [...sessoesBonusMicoOlimpo]
+              .reverse()
+              .find((s) => s.usuarioId === comando.usuarioId && s.status === 'ATIVO');
+
+        if (!sessao) {
+          throw new ErroAplicacao(
+            'Nenhuma sessão ativa de Rodadas Grátis do Mico Olimpo encontrada.',
+            404,
+            'BONUS_NAO_ENCONTRADO',
+          );
+        }
+        if (sessao.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Você não tem permissão para acessar esta sessão bônus.',
+            403,
+            'ACESSO_NEGADO',
+          );
+        }
+        if (sessao.status !== 'ATIVO' || sessao.rodadasRestantes <= 0) {
+          throw new ErroAplicacao(
+            'Esta sessão de Rodadas Grátis já foi encerrada.',
+            409,
+            'BONUS_JA_ENCERRADO',
+          );
+        }
+
+        const valorApostaBaseCentavos = Math.round(sessao.valorApostaBase * 100);
+        const resultado = comando.avaliarGiro({
+          valorApostaBaseCentavos,
+          multiplicadorBonusAtual: sessao.multiplicadorAcumulado,
+          rtpTeoricoPercentual: sessao.rtpTeoricoPercentual,
+        });
+
+        const saldoAnterior = usuario.saldoDisponivelCentavos;
+        const saldoFinal = saldoAnterior + resultado.ganhoTotalCentavos;
+        usuario.saldoDisponivelCentavos = saldoFinal;
+
+        const rodadaId = randomUUID();
+        const numeroGiroBonus = sessao.rodadasExecutadas + 1;
+        const agora = proximoTimestamp();
+
+        const rodada: RodadaMicoOlimpoRegistro = {
+          id: rodadaId,
+          usuarioId: usuario.id,
+          tipoJogo: 'MICO_OLIMPO',
+          modo: 'BONUS',
+          valorApostado: 0,
+          valorApostaBase: sessao.valorApostaBase,
+          multiplicadorAplicado: resultado.multiplicadorEfetivo,
+          valorPremio: deCentavos(resultado.ganhoTotalCentavos),
+          lucroLiquido: deCentavos(resultado.ganhoTotalCentavos),
+          rtpTeoricoPercentual: resultado.rtpTeoricoPercentual,
+          margemCasaPercentual: resultado.margemCasaPercentual,
+          resultado,
+          chaveIdempotencia: comando.chaveIdempotencia,
+          criadoEm: agora,
+        };
+        rodadas.push(rodada);
+
+        if (resultado.ganhoTotalCentavos > 0) {
+          lancamentos.push({
+            id: randomUUID(),
+            usuarioId: usuario.id,
+            tipo: 'PREMIO_CREDITADO',
+            valor: deCentavos(resultado.ganhoTotalCentavos),
+            saldoAnterior: deCentavos(saldoAnterior),
+            saldoPosterior: deCentavos(saldoFinal),
+            referenciaId: rodadaId,
+            chaveIdempotencia: `rodada:premio:${rodadaId}`,
+            descricao: `Prêmio Bônus Mico Olimpo (#${numeroGiroBonus} — ${resultado.multiplicadorEfetivo.toFixed(2)}x)`,
+            metadados: {
+              rodadaId,
+              sessaoBonusId: sessao.id,
+              numeroGiroBonus,
+              tipoJogo: 'MICO_OLIMPO',
+              modo: 'BONUS',
+            },
+            criadoEm: agora,
+          });
+        }
+
+        const retrigger = resultado.ativouRodadasGratis
+          ? resultado.rodadasGratisConcedidas
+          : 0;
+        sessao.rodadasTotais += retrigger;
+        sessao.rodadasRestantes = Math.max(
+          0,
+          sessao.rodadasRestantes - 1 + retrigger,
+        );
+        sessao.rodadasExecutadas = numeroGiroBonus;
+        sessao.multiplicadorAcumulado = resultado.multiplicadorBonusAtual;
+        sessao.ganhoTotalAcumulado = deCentavos(
+          Math.round(sessao.ganhoTotalAcumulado * 100) +
+            resultado.ganhoTotalCentavos,
+        );
+        const giroResumo: GiroBonusResumo = {
+          numeroGiro: numeroGiroBonus,
+          totalCascatas: resultado.totalCascatas,
+          ganhoCascatasCentavos: resultado.ganhoCascatasCentavos,
+          somaOrbesGiro: resultado.somaOrbesGiro,
+          multiplicadorAcumuladoApos: resultado.multiplicadorBonusAtual,
+          ganhoTotalCentavos: resultado.ganhoTotalCentavos,
+          retriggerRodadas: retrigger,
+          criadoEm: agora,
+        };
+        sessao.girosBonus.push(giroResumo);
+
+        if (sessao.rodadasRestantes <= 0) {
+          sessao.status = 'CONCLUIDO';
+          sessao.encerradaEm = agora;
+        }
+
+        return {
+          rodada,
+          sessaoBonus: {
+            ...sessao,
+            girosBonus: [...sessao.girosBonus],
+          },
+          saldo: {
+            saldoDisponivel: deCentavos(saldoFinal),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: false,
+        };
+      });
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao, filtro) {
+      const modoFiltro = filtro?.modo ?? 'TODOS';
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaMicoOlimpoRegistro =>
+            r.usuarioId === usuarioId &&
+            r.tipoJogo === 'MICO_OLIMPO' &&
+            (modoFiltro === 'TODOS' || r.modo === modoFiltro),
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
   function encerrarCrashMemoria(
     partida: (typeof partidasCrash)[number],
     usuario: UsuarioRegistro,
@@ -5000,6 +5398,7 @@ export function criarBancoMemoriaTeste(
       keno: repositorioKeno,
       raspadinha: repositorioRaspadinha,
       hilo: repositorioHiLo,
+      micoOlimpo: repositorioMicoOlimpo,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
       financeiro: repositorioFinanceiro,

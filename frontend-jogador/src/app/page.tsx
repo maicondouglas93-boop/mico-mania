@@ -45,6 +45,14 @@ interface JogoCatalogo {
 
 const JOGOS_CATALOGO: JogoCatalogo[] = [
   {
+    id: 'mico-olimpo',
+    href: '/jogos/mico-olimpo',
+    titulo: 'Mico Olimpo',
+    categoria: 'SLOTS',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-mico-olimpo.jpg',
+  },
+  {
     id: 'hilo',
     href: '/jogos/hilo',
     titulo: 'Hi-Lo do Mico',

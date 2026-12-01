@@ -19,6 +19,7 @@ import { criarRepositorioIndicacaoPrisma } from './modelos/indicacaoModelo';
 import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
 import { criarRepositorioPenaltiPrisma } from './modelos/penaltiMicoModelo';
 import { criarRepositorioHiLoPrisma } from './modelos/hiloMicoModelo';
+import { criarRepositorioMicoOlimpoPrisma } from './modelos/micoOlimpoModelo';
 import { criarRepositorioKenoPrisma } from './modelos/kenoMicoModelo';
 import { criarRepositorioRaspadinhaPrisma } from './modelos/raspadinhaMicoModelo';
 import { criarRepositorioRodaPrisma } from './modelos/rodaMicoModelo';
@@ -47,6 +48,7 @@ import {
 import { SimboloCacaNiquel } from './utilitarios/cacaNiquel';
 import { GradeTigre } from './utilitarios/tigreDaSorte';
 import type { RiscoRaspadinha, SorteioRaspadinha } from './utilitarios/raspadinhaMico';
+import type { AvaliadorGiroOlimpoFn } from './servicos/micoOlimpoServico';
 
 const SEGREDO_JWT_APENAS_TESTE =
   'segredo_exclusivo_para_suite_de_testes_automatizados_32';
@@ -99,6 +101,7 @@ export interface OpcoesAplicativo {
   sortearNumerosKeno?: () => number[];
   sortearBilheteRaspadinha?: (risco: RiscoRaspadinha) => SorteioRaspadinha;
   sortearCartasHiLo?: () => number[];
+  avaliarGiroMicoOlimpo?: AvaliadorGiroOlimpoFn;
   obterAgoraMsCrash?: () => number;
 }
 
@@ -128,6 +131,7 @@ function resolverRepositorios(
     keno: criarRepositorioKenoPrisma(prisma),
     raspadinha: criarRepositorioRaspadinhaPrisma(prisma),
     hilo: criarRepositorioHiLoPrisma(prisma),
+    micoOlimpo: criarRepositorioMicoOlimpoPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
     financeiro: criarRepositorioFinanceiroPrisma(prisma),
@@ -335,6 +339,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       sortearNumerosKeno: opcoes.sortearNumerosKeno,
       sortearBilheteRaspadinha: opcoes.sortearBilheteRaspadinha,
       sortearCartasHiLo: opcoes.sortearCartasHiLo,
+      avaliarGiroMicoOlimpo: opcoes.avaliarGiroMicoOlimpo,
     }),
   );
 
