@@ -11,6 +11,7 @@ import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { paraCentavos } from '../src/utilitarios/moeda';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
+import { obterRegrasHiLo } from '../src/utilitarios/hiloMico';
 import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
 import { obterRegrasRaspadinha } from '../src/utilitarios/raspadinhaMico';
 import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
@@ -300,6 +301,22 @@ async function iniciarServidorMemoria(): Promise<void> {
         regrasRaspadinha.limitesAposta.maxima * 100,
       ),
       parametros: regrasRaspadinha as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('HILO_MICO')) {
+    const regrasHiLo = obterRegrasHiLo();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'HILO_MICO',
+      nomeExibicao: regrasHiLo.nomeExibicao,
+      descricaoRegras: regrasHiLo.descricaoRegras,
+      rtpTeoricoPercentual: regrasHiLo.rtpTeoricoPercentual,
+      margemCasaPercentual: regrasHiLo.margemCasaPercentual,
+      apostaMinimaCentavos: Math.round(regrasHiLo.limitesAposta.minima * 100),
+      apostaMaximaCentavos: Math.round(regrasHiLo.limitesAposta.maxima * 100),
+      parametros: regrasHiLo as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });

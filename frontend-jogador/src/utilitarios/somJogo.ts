@@ -283,3 +283,24 @@ export function tocarParRaspadinha(): void {
     throttleMs: 80,
   });
 }
+
+// ---------- Hi-Lo do Mico ----------
+
+export function tocarVirarCarta(acertos: number): void {
+  const rate = 0.96 + Math.min(9, Math.max(0, acertos - 1)) * 0.045;
+  gerenciadorAudio.tocarEfeito('minas-gema', {
+    playbackRate: rate,
+    throttleMs: 70,
+  });
+}
+
+export function tocarPularCarta(): void {
+  gerenciadorAudio.tocarEfeito('plinko-pino-a', {
+    playbackRate: 1.05,
+    throttleMs: 80,
+  });
+}
+
+export function tocarErroCarta(): void {
+  gerenciadorAudio.tocarEfeito('torre-armadilha', { throttleMs: 250 });
+}

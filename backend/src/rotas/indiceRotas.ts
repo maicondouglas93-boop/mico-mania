@@ -12,6 +12,7 @@ import type { RepositorioFinanceiro } from '../modelos/financeiroModelo';
 import { RepositorioIndicacao } from '../modelos/indicacaoModelo';
 import { RepositorioPlinko } from '../modelos/plinkoModelo';
 import { RepositorioPenalti } from '../modelos/penaltiMicoModelo';
+import { RepositorioHiLo } from '../modelos/hiloMicoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
 import { RepositorioSaque } from '../modelos/saqueModelo';
 import { RepositorioKeno } from '../modelos/kenoMicoModelo';
@@ -40,6 +41,7 @@ import { criarFinanceiroServico } from '../servicos/financeiroServico';
 import { criarIndicacaoServico } from '../servicos/indicacaoServico';
 import { criarPlinkoServico } from '../servicos/plinkoServico';
 import { criarPenaltiMicoServico } from '../servicos/penaltiMicoServico';
+import { criarHiLoMicoServico } from '../servicos/hiloMicoServico';
 import { criarKenoMicoServico } from '../servicos/kenoMicoServico';
 import { criarRaspadinhaMicoServico } from '../servicos/raspadinhaMicoServico';
 import { criarRodaMicoServico } from '../servicos/rodaMicoServico';
@@ -64,6 +66,7 @@ import { criarDadoJustoRotas } from './dadoJustoRotas';
 import { criarIndicacaoRotas } from './indicacaoRotas';
 import { criarPlinkoRotas } from './plinkoRotas';
 import { criarPenaltiMicoRotas } from './penaltiMicoRotas';
+import { criarHiLoMicoRotas } from './hiloMicoRotas';
 import { criarKenoMicoRotas } from './kenoMicoRotas';
 import { criarRaspadinhaMicoRotas } from './raspadinhaMicoRotas';
 import { criarRodaMicoRotas } from './rodaMicoRotas';
@@ -89,6 +92,7 @@ export interface RepositoriosApi {
   penalti?: RepositorioPenalti;
   keno?: RepositorioKeno;
   raspadinha?: RepositorioRaspadinha;
+  hilo?: RepositorioHiLo;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
   financeiro?: RepositorioFinanceiro;
@@ -142,6 +146,7 @@ export interface DependenciasRotasApi {
   sortearDefesasPenalti?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL') => number[][];
   sortearNumerosKeno?: () => number[];
   sortearBilheteRaspadinha?: (risco: RiscoRaspadinha) => SorteioRaspadinha;
+  sortearCartasHiLo?: () => number[];
 }
 
 /**
@@ -376,6 +381,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
         sortearBilhete: dependencias.sortearBilheteRaspadinha,
       })
     : null;
+  const hiLoServico = dependencias.repositorios.hilo
+    ? criarHiLoMicoServico({
+        repositorioHiLo: dependencias.repositorios.hilo,
+        repositorioAuditoria,
+        sortearCartas: dependencias.sortearCartasHiLo,
+      })
+    : null;
 
   roteador.use(limitadorGlobal);
 
@@ -491,6 +503,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       '/jogos/raspadinha',
       limitadorJogos,
       criarRaspadinhaMicoRotas(raspadinhaServico, autenticacaoObrigatoria),
+    );
+  }
+  if (hiLoServico) {
+    roteador.use(
+      '/jogos/hilo',
+      limitadorJogos,
+      criarHiLoMicoRotas(hiLoServico, autenticacaoObrigatoria),
     );
   }
 

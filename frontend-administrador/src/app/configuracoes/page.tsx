@@ -98,7 +98,7 @@ export default function PaginaConfiguracoesGerais() {
           {
             rotulo: 'Jogos Configurados Ativos',
             valor: configs.length,
-            subtexto: 'De 12 títulos disponíveis',
+            subtexto: 'De 13 títulos disponíveis',
             tom: 'destaque',
           },
           {

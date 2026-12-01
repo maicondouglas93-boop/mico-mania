@@ -1817,3 +1817,202 @@ export function listarHistoricoRaspadinha(
     { token },
   );
 }
+
+// ============================================================================
+// Hi-Lo do Mico (cartas maior/menor • 10 acertos • 3 pulos • SHA-256)
+// ============================================================================
+
+export type NaipeCartaHiLo = 'ESPADAS' | 'COPAS' | 'OUROS' | 'PAUS';
+export type PalpiteHiLo = 'MAIOR' | 'MENOR';
+export type StatusPartidaHiLo =
+  | 'EM_ANDAMENTO'
+  | 'CASHOUT'
+  | 'VITORIA_COMPLETA'
+  | 'DERROTA_PALPITE';
+
+export interface CartaHiLo {
+  codigo: number;
+  valor: number;
+  rotulo: string;
+  naipe: NaipeCartaHiLo;
+  cor: 'VERMELHA' | 'PRETA';
+}
+
+export interface OpcaoPalpiteHiLo {
+  palpite: PalpiteHiLo;
+  rotulo: string;
+  casosFavoraveis: number;
+  probabilidadePercentual: number;
+  proximoMultiplicador: number;
+}
+
+export interface JogadaHiLoRegistro {
+  indicePasso: number;
+  tipo: PalpiteHiLo | 'PULAR';
+  cartaAnterior: number;
+  cartaNova: number;
+  acertou: boolean;
+  probabilidadePasso: number;
+  multiplicadorApos: number;
+}
+
+export interface PartidaHiLoPublica {
+  id: string;
+  usuarioId: string;
+  status: StatusPartidaHiLo;
+  valorApostado: number;
+  cartaAtual: CartaHiLo;
+  cartasReveladas: CartaHiLo[];
+  jogadas: JogadaHiLoRegistro[];
+  acertos: number;
+  maxAcertos: number;
+  pulosUsados: number;
+  pulosRestantes: number;
+  opcoesPalpite: {
+    maior: OpcaoPalpiteHiLo;
+    menor: OpcaoPalpiteHiLo;
+  } | null;
+  cartas: CartaHiLo[] | null;
+  sementeVerificacao: string | null;
+  hashPartida: string;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  multiplicadorAtual: number;
+  valorPremioAtual: number;
+  podeSacar: boolean;
+  chaveIdempotencia: string;
+  criadoEm: string;
+  encerradaEm: string | null;
+}
+
+export interface ReferenciaCartaHiLo {
+  valor: number;
+  rotulo: string;
+  maior: Omit<OpcaoPalpiteHiLo, 'palpite'>;
+  menor: Omit<OpcaoPalpiteHiLo, 'palpite'>;
+}
+
+export interface RegrasHiLo {
+  jogo: 'HILO_MICO';
+  nomeExibicao: string;
+  descricaoRegras: string;
+  maxAcertos: number;
+  maxPulos: number;
+  multiplicadorMaximo: number;
+  moeda: 'BRL';
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+  };
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  rng: string;
+  tabelaCartas: ReferenciaCartaHiLo[];
+}
+
+export interface RodadaHiLoRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'HILO_MICO';
+  valorApostado: number;
+  multiplicadorAplicado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  entradaAposta: {
+    valorApostado?: number;
+  } | null;
+  resultadoSorteio: {
+    ganhou?: boolean;
+    status?: StatusPartidaHiLo;
+    acertos?: number;
+    pulosUsados?: number;
+    hashPartida?: string;
+    sementeVerificacao?: string;
+  } | null;
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoAcaoHiLo {
+  partida: PartidaHiLoPublica;
+  rodada: RodadaHiLoRegistro | null;
+  saldo: ResumoSaldo;
+  idempotente?: boolean;
+}
+
+export function obterRegrasHiLo(): Promise<RegrasHiLo> {
+  return requisitar('/api/jogos/hilo/regras');
+}
+
+export function obterPartidaAtivaHiLo(
+  token: string,
+): Promise<{ partida: PartidaHiLoPublica | null }> {
+  return requisitar('/api/jogos/hilo/ativa', { token });
+}
+
+export function iniciarPartidaHiLo(
+  token: string,
+  dados: {
+    valorApostado: number;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoAcaoHiLo> {
+  return requisitar('/api/jogos/hilo/iniciar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function palpitarHiLo(
+  token: string,
+  dados: {
+    partidaId?: string;
+    palpite: PalpiteHiLo;
+  },
+): Promise<ResultadoAcaoHiLo> {
+  return requisitar('/api/jogos/hilo/palpite', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function pularCartaHiLo(
+  token: string,
+  dados: {
+    partidaId?: string;
+  } = {},
+): Promise<ResultadoAcaoHiLo> {
+  return requisitar('/api/jogos/hilo/pular', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function sacarHiLo(
+  token: string,
+  dados: {
+    partidaId?: string;
+  } = {},
+): Promise<ResultadoAcaoHiLo> {
+  return requisitar('/api/jogos/hilo/sacar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoHiLo(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaHiLoRegistro>> {
+  return requisitar(
+    `/api/jogos/hilo/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}

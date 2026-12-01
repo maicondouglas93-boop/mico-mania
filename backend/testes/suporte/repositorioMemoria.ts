@@ -65,6 +65,13 @@ import {
   StatusPartidaPenaltiSistema,
 } from '../../src/modelos/penaltiMicoModelo';
 import {
+  construirPartidaHiLoPublica,
+  RepositorioHiLo,
+  ResultadoAcaoHiLo,
+  RodadaHiLoRegistro,
+  StatusPartidaHiLoSistema,
+} from '../../src/modelos/hiloMicoModelo';
+import {
   DepositoPixRegistro,
   RepositorioDeposito,
 } from '../../src/modelos/depositoModelo';
@@ -122,6 +129,17 @@ import {
   validarAlvoPenalti,
 } from '../../src/utilitarios/penaltiMico';
 import {
+  avaliarPalpiteHiLo,
+  calcularMultiplicadorHiLo,
+  calcularValorPremioHiLoCentavos,
+  decodificarCartaHiLo,
+  JogadaHiLoRegistro,
+  MAX_ACERTOS_HILO,
+  MAX_PULOS_HILO,
+  MULTIPLICADOR_MAXIMO_HILO,
+  validarPalpiteHiLo,
+} from '../../src/utilitarios/hiloMico';
+import {
   calcularDuracaoParaMultiplicadorMs,
   calcularMultiplicadorNoInstante,
   calcularValorPremioCrashCentavos,
@@ -148,6 +166,7 @@ export type RodadaGenericaRegistro =
   | RodadaKenoRegistro
   | RodadaRaspadinhaRegistro
   | RodadaPenaltiRegistro
+  | RodadaHiLoRegistro
   | RodadaCrashRegistro;
 
 export interface BancoMemoriaTeste {
@@ -248,6 +267,28 @@ export function criarBancoMemoriaTeste(
     defesas: number[][];
     chutes: number[];
     alvoDefendido: number | null;
+    sementeVerificacao: string;
+    hashPartida: string;
+    rtpTeoricoPercentual: number;
+    margemCasaPercentual: number;
+    multiplicadorAtual: number;
+    valorPremioCentavos: number;
+    chaveIdempotencia: string;
+    rodadaJogoId: string | null;
+    criadoEm: string;
+    encerradaEm: string | null;
+  }> = [];
+  const partidasHiLo: Array<{
+    id: string;
+    usuarioId: string;
+    status: StatusPartidaHiLoSistema;
+    valorApostadoCentavos: number;
+    cartas: number[];
+    jogadas: JogadaHiLoRegistro[];
+    indiceCartaAtual: number;
+    acertos: number;
+    pulosUsados: number;
+    probabilidadeAcumulada: number;
     sementeVerificacao: string;
     hashPartida: string;
     rtpTeoricoPercentual: number;
@@ -3655,6 +3696,487 @@ export function criarBancoMemoriaTeste(
     },
   };
 
+  function mapearPartidaHiLoMemoria(p: (typeof partidasHiLo)[number]) {
+    return construirPartidaHiLoPublica({
+      id: p.id,
+      usuarioId: p.usuarioId,
+      status: p.status,
+      valorApostadoCentavos: p.valorApostadoCentavos,
+      cartas: p.cartas,
+      jogadas: p.jogadas,
+      indiceCartaAtual: p.indiceCartaAtual,
+      acertos: p.acertos,
+      pulosUsados: p.pulosUsados,
+      probabilidadeAcumulada: p.probabilidadeAcumulada,
+      sementeVerificacao: p.sementeVerificacao,
+      hashPartida: p.hashPartida,
+      rtpTeoricoPercentual: p.rtpTeoricoPercentual,
+      margemCasaPercentual: p.margemCasaPercentual,
+      multiplicadorAtual: p.multiplicadorAtual,
+      valorPremioCentavos: p.valorPremioCentavos,
+      chaveIdempotencia: p.chaveIdempotencia,
+      criadoEm: p.criadoEm,
+      encerradaEm: p.encerradaEm,
+    });
+  }
+
+  function buscarPartidaHiLoMemoria(usuarioId: string, partidaId?: string) {
+    const partida = partidaId
+      ? partidasHiLo.find((p) => p.id === partidaId)
+      : [...partidasHiLo]
+          .reverse()
+          .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+
+    if (!partida) {
+      throw new ErroAplicacao(
+        'Nenhuma partida de Hi-Lo do Mico em andamento encontrada.',
+        404,
+        'PARTIDA_NAO_ENCONTRADA',
+      );
+    }
+    if (partida.usuarioId !== usuarioId) {
+      throw new ErroAplicacao(
+        'Você não tem permissão para acessar esta partida.',
+        403,
+        'ACESSO_NEGADO',
+      );
+    }
+    if (partida.status !== 'EM_ANDAMENTO') {
+      throw new ErroAplicacao(
+        'Esta partida de Hi-Lo do Mico já foi encerrada.',
+        409,
+        'PARTIDA_JA_ENCERRADA',
+      );
+    }
+    return partida;
+  }
+
+  function finalizarHiLoComPremioMemoria(
+    partida: (typeof partidasHiLo)[number],
+    usuario: UsuarioRegistro,
+    statusFinal: 'CASHOUT' | 'VITORIA_COMPLETA',
+    multiplicadorFinal: number,
+  ): ResultadoAcaoHiLo {
+    const valorPremioCentavos = calcularValorPremioHiLoCentavos(
+      partida.valorApostadoCentavos,
+      multiplicadorFinal,
+    );
+    const saldoAnterior = usuario.saldoDisponivelCentavos;
+    const saldoFinal = saldoAnterior + valorPremioCentavos;
+    usuario.saldoDisponivelCentavos = saldoFinal;
+
+    const rodada: RodadaHiLoRegistro = {
+      id: randomUUID(),
+      usuarioId: usuario.id,
+      tipoJogo: 'HILO_MICO',
+      valorApostado: deCentavos(partida.valorApostadoCentavos),
+      multiplicadorAplicado: multiplicadorFinal,
+      valorPremio: deCentavos(valorPremioCentavos),
+      lucroLiquido: deCentavos(valorPremioCentavos - partida.valorApostadoCentavos),
+      rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+      margemCasaPercentual: partida.margemCasaPercentual,
+      entradaAposta: {
+        valorApostado: deCentavos(partida.valorApostadoCentavos),
+      },
+      resultadoSorteio: {
+        ganhou: true,
+        status: statusFinal,
+        acertos: partida.acertos,
+        pulosUsados: partida.pulosUsados,
+        jogadas: [...partida.jogadas],
+        cartas: [...partida.cartas],
+        hashPartida: partida.hashPartida,
+        sementeVerificacao: partida.sementeVerificacao,
+      },
+      chaveIdempotencia: `hilo-mico:rodada:${partida.id}`,
+      criadoEm: proximoTimestamp(),
+    };
+    rodadas.push(rodada);
+
+    partida.status = statusFinal;
+    partida.multiplicadorAtual = multiplicadorFinal;
+    partida.valorPremioCentavos = valorPremioCentavos;
+    partida.rodadaJogoId = rodada.id;
+    partida.encerradaEm = proximoTimestamp();
+
+    if (valorPremioCentavos > 0) {
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'PREMIO_CREDITADO',
+        valor: deCentavos(valorPremioCentavos),
+        saldoAnterior: deCentavos(saldoAnterior),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:premio:${rodada.id}`,
+        descricao: `Prêmio Hi-Lo do Mico (${multiplicadorFinal}x)`,
+        metadados: { rodadaId: rodada.id, partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+    }
+
+    return {
+      partida: mapearPartidaHiLoMemoria(partida),
+      rodada,
+      saldo: {
+        saldoDisponivel: deCentavos(saldoFinal),
+        saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+        moeda: 'BRL',
+      },
+    };
+  }
+
+  const repositorioHiLo: RepositorioHiLo = {
+    async obterPartidaAtiva(usuarioId) {
+      const ativa = [...partidasHiLo]
+        .reverse()
+        .find((p) => p.usuarioId === usuarioId && p.status === 'EM_ANDAMENTO');
+      return ativa ? mapearPartidaHiLoMemoria(ativa) : null;
+    },
+
+    async iniciarPartida(comando) {
+      const existente = partidasHiLo.find(
+        (p) => p.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'IDEMPOTENCIA_CONFLITO',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        const rodadaExistente = existente.rodadaJogoId
+          ? ((rodadas.find((r) => r.id === existente.rodadaJogoId) as RodadaHiLoRegistro | undefined) ?? null)
+          : null;
+        return {
+          partida: mapearPartidaHiLoMemoria(existente),
+          rodada: rodadaExistente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      const ativa = partidasHiLo.find(
+        (p) => p.usuarioId === comando.usuarioId && p.status === 'EM_ANDAMENTO',
+      );
+      if (ativa) {
+        throw new ErroAplicacao(
+          'Você já possui uma partida de Hi-Lo do Mico em andamento. Conclua ou saque antes de iniciar outra.',
+          409,
+          'PARTIDA_EM_ANDAMENTO',
+        );
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para iniciar o Hi-Lo do Mico.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const gerada = comando.gerarPartida();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoFinal = saldoInicial - comando.valorApostadoCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const partida: (typeof partidasHiLo)[number] = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        status: 'EM_ANDAMENTO',
+        valorApostadoCentavos: comando.valorApostadoCentavos,
+        cartas: gerada.cartas,
+        jogadas: [],
+        indiceCartaAtual: 0,
+        acertos: 0,
+        pulosUsados: 0,
+        probabilidadeAcumulada: 1,
+        sementeVerificacao: gerada.sementeVerificacao,
+        hashPartida: gerada.hashPartida,
+        rtpTeoricoPercentual: gerada.rtpTeoricoPercentual,
+        margemCasaPercentual: gerada.margemCasaPercentual,
+        multiplicadorAtual: 1,
+        valorPremioCentavos: 0,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        rodadaJogoId: null,
+        criadoEm: proximoTimestamp(),
+        encerradaEm: null,
+      };
+      partidasHiLo.push(partida);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-comando.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoFinal),
+        referenciaId: partida.id,
+        chaveIdempotencia: `hilo-mico:aposta:${partida.id}`,
+        descricao: 'Débito de aposta no Hi-Lo do Mico',
+        metadados: { partidaId: partida.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      return {
+        partida: mapearPartidaHiLoMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async palpitar(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      validarPalpiteHiLo(comando.palpite);
+      const partida = buscarPartidaHiLoMemoria(comando.usuarioId, comando.partidaId);
+
+      if (
+        partida.acertos >= MAX_ACERTOS_HILO ||
+        partida.indiceCartaAtual + 1 >= partida.cartas.length
+      ) {
+        throw new ErroAplicacao(
+          'Todas as jogadas desta partida já foram concluídas.',
+          409,
+          'PARTIDA_JA_ENCERRADA',
+        );
+      }
+
+      const codigoAtual = partida.cartas[partida.indiceCartaAtual]!;
+      const codigoProximo = partida.cartas[partida.indiceCartaAtual + 1]!;
+      const cartaAtual = decodificarCartaHiLo(codigoAtual);
+      const cartaNova = decodificarCartaHiLo(codigoProximo);
+      const avaliacao = avaliarPalpiteHiLo(
+        cartaAtual.valor,
+        cartaNova.valor,
+        comando.palpite,
+      );
+
+      if (!avaliacao.acertou) {
+        partida.indiceCartaAtual += 1;
+        partida.jogadas.push({
+          indicePasso: partida.jogadas.length + 1,
+          tipo: comando.palpite,
+          cartaAnterior: codigoAtual,
+          cartaNova: codigoProximo,
+          acertou: false,
+          probabilidadePasso: avaliacao.probabilidadePasso,
+          multiplicadorApos: 0,
+        });
+
+        const rodada: RodadaHiLoRegistro = {
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipoJogo: 'HILO_MICO',
+          valorApostado: deCentavos(partida.valorApostadoCentavos),
+          multiplicadorAplicado: 0,
+          valorPremio: 0,
+          lucroLiquido: deCentavos(-partida.valorApostadoCentavos),
+          rtpTeoricoPercentual: partida.rtpTeoricoPercentual,
+          margemCasaPercentual: partida.margemCasaPercentual,
+          entradaAposta: {
+            valorApostado: deCentavos(partida.valorApostadoCentavos),
+          },
+          resultadoSorteio: {
+            ganhou: false,
+            status: 'DERROTA_PALPITE',
+            acertos: partida.acertos,
+            pulosUsados: partida.pulosUsados,
+            jogadas: [...partida.jogadas],
+            cartas: [...partida.cartas],
+            hashPartida: partida.hashPartida,
+            sementeVerificacao: partida.sementeVerificacao,
+          },
+          chaveIdempotencia: `hilo-mico:rodada:${partida.id}`,
+          criadoEm: proximoTimestamp(),
+        };
+        rodadas.push(rodada);
+
+        partida.status = 'DERROTA_PALPITE';
+        partida.multiplicadorAtual = 0;
+        partida.valorPremioCentavos = 0;
+        partida.rodadaJogoId = rodada.id;
+        partida.encerradaEm = proximoTimestamp();
+
+        return {
+          partida: mapearPartidaHiLoMemoria(partida),
+          rodada,
+          saldo: {
+            saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+        };
+      }
+
+      partida.indiceCartaAtual += 1;
+      partida.acertos += 1;
+      partida.probabilidadeAcumulada = Number(
+        (partida.probabilidadeAcumulada * avaliacao.probabilidadePasso).toFixed(
+          10,
+        ),
+      );
+      const novoMult = calcularMultiplicadorHiLo(
+        partida.probabilidadeAcumulada,
+        partida.acertos,
+        partida.rtpTeoricoPercentual,
+      );
+      partida.multiplicadorAtual = novoMult;
+      partida.valorPremioCentavos = calcularValorPremioHiLoCentavos(
+        partida.valorApostadoCentavos,
+        novoMult,
+      );
+      partida.jogadas.push({
+        indicePasso: partida.jogadas.length + 1,
+        tipo: comando.palpite,
+        cartaAnterior: codigoAtual,
+        cartaNova: codigoProximo,
+        acertou: true,
+        probabilidadePasso: avaliacao.probabilidadePasso,
+        multiplicadorApos: novoMult,
+      });
+
+      if (
+        partida.acertos >= MAX_ACERTOS_HILO ||
+        novoMult >= MULTIPLICADOR_MAXIMO_HILO
+      ) {
+        return finalizarHiLoComPremioMemoria(
+          partida,
+          usuario,
+          'VITORIA_COMPLETA',
+          novoMult,
+        );
+      }
+
+      return {
+        partida: mapearPartidaHiLoMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async pular(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaHiLoMemoria(comando.usuarioId, comando.partidaId);
+      if (partida.pulosUsados >= MAX_PULOS_HILO) {
+        throw new ErroAplicacao(
+          `Você já atingiu o limite de ${MAX_PULOS_HILO} pulos nesta partida.`,
+          400,
+          'LIMITE_PULOS_ATINGIDO',
+        );
+      }
+      if (partida.indiceCartaAtual + 1 >= partida.cartas.length) {
+        throw new ErroAplicacao(
+          'Não há mais cartas disponíveis nesta sequência.',
+          409,
+          'PARTIDA_JA_ENCERRADA',
+        );
+      }
+
+      const codigoAtual = partida.cartas[partida.indiceCartaAtual]!;
+      const codigoProximo = partida.cartas[partida.indiceCartaAtual + 1]!;
+      partida.indiceCartaAtual += 1;
+      partida.pulosUsados += 1;
+      partida.jogadas.push({
+        indicePasso: partida.jogadas.length + 1,
+        tipo: 'PULAR',
+        cartaAnterior: codigoAtual,
+        cartaNova: codigoProximo,
+        acertou: true,
+        probabilidadePasso: 1,
+        multiplicadorApos: partida.multiplicadorAtual,
+      });
+
+      return {
+        partida: mapearPartidaHiLoMemoria(partida),
+        rodada: null,
+        saldo: {
+          saldoDisponivel: deCentavos(usuario.saldoDisponivelCentavos),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+      };
+    },
+
+    async realizarCashout(comando) {
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao('Usuário não encontrado.', 404, 'USUARIO_NAO_ENCONTRADO');
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+
+      const partida = buscarPartidaHiLoMemoria(comando.usuarioId, comando.partidaId);
+      if (partida.acertos < 1) {
+        throw new ErroAplicacao(
+          'Faça ao menos 1 acerto antes de sacar.',
+          400,
+          'SEM_ACERTOS_PARA_SAQUE',
+        );
+      }
+
+      const multFinal = calcularMultiplicadorHiLo(
+        partida.probabilidadeAcumulada,
+        partida.acertos,
+        partida.rtpTeoricoPercentual,
+      );
+
+      return finalizarHiLoComPremioMemoria(partida, usuario, 'CASHOUT', multFinal);
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaHiLoRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'HILO_MICO',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
   function encerrarCrashMemoria(
     partida: (typeof partidasCrash)[number],
     usuario: UsuarioRegistro,
@@ -4477,6 +4999,7 @@ export function criarBancoMemoriaTeste(
       penalti: repositorioPenalti,
       keno: repositorioKeno,
       raspadinha: repositorioRaspadinha,
+      hilo: repositorioHiLo,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
       financeiro: repositorioFinanceiro,

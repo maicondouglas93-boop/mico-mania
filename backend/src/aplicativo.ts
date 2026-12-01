@@ -18,6 +18,7 @@ import { criarRepositorioFinanceiroPrisma } from './modelos/financeiroModelo';
 import { criarRepositorioIndicacaoPrisma } from './modelos/indicacaoModelo';
 import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
 import { criarRepositorioPenaltiPrisma } from './modelos/penaltiMicoModelo';
+import { criarRepositorioHiLoPrisma } from './modelos/hiloMicoModelo';
 import { criarRepositorioKenoPrisma } from './modelos/kenoMicoModelo';
 import { criarRepositorioRaspadinhaPrisma } from './modelos/raspadinhaMicoModelo';
 import { criarRepositorioRodaPrisma } from './modelos/rodaMicoModelo';
@@ -97,6 +98,7 @@ export interface OpcoesAplicativo {
   sortearDefesasPenalti?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL') => number[][];
   sortearNumerosKeno?: () => number[];
   sortearBilheteRaspadinha?: (risco: RiscoRaspadinha) => SorteioRaspadinha;
+  sortearCartasHiLo?: () => number[];
   obterAgoraMsCrash?: () => number;
 }
 
@@ -125,6 +127,7 @@ function resolverRepositorios(
     penalti: criarRepositorioPenaltiPrisma(prisma),
     keno: criarRepositorioKenoPrisma(prisma),
     raspadinha: criarRepositorioRaspadinhaPrisma(prisma),
+    hilo: criarRepositorioHiLoPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
     financeiro: criarRepositorioFinanceiroPrisma(prisma),
@@ -331,6 +334,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       sortearDefesasPenalti: opcoes.sortearDefesasPenalti,
       sortearNumerosKeno: opcoes.sortearNumerosKeno,
       sortearBilheteRaspadinha: opcoes.sortearBilheteRaspadinha,
+      sortearCartasHiLo: opcoes.sortearCartasHiLo,
     }),
   );
 

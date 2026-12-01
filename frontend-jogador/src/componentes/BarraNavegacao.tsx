@@ -24,6 +24,7 @@ import {
   QrCode,
   Rocket,
   ShieldCheck,
+  Spade,
   Sparkles,
   Trophy,
   User,
@@ -43,6 +44,12 @@ import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
+  {
+    href: '/jogos/hilo',
+    rotulo: 'Hi-Lo do Mico',
+    imagem: '/imagens/jogo-hilo.jpg',
+    icone: Spade,
+  },
   {
     href: '/jogos/raspadinha',
     rotulo: 'Raspadinha',

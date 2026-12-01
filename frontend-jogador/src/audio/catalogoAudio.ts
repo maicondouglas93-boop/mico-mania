@@ -99,6 +99,12 @@ export const CATALOGO_MUSICAS: Record<TrilhaMusicaId, DefinicaoTrilhaMusica> = {
     url: '/audio/musicas/tigre-da-sorte.mp3',
     ganhoBase: 0.6,
   },
+  hilo: {
+    id: 'hilo',
+    rotulo: 'Mesa Hi-Lo',
+    url: '/audio/musicas/roleta.mp3',
+    ganhoBase: 0.58,
+  },
 };
 
 export interface DefinicaoEfeitoSonoro {
@@ -178,6 +184,7 @@ export const GRUPOS_EFEITOS: Record<GrupoEfeitosId, readonly EfeitoSonoroId[]> =
   ],
   keno: ['plinko-pino-a', 'minas-gema', 'plinko-destino', 'slot-bonus'],
   raspadinha: ['ui-ficha', 'plinko-pino-a', 'minas-gema', 'slot-bonus'],
+  hilo: ['ui-ficha', 'plinko-pino-a', 'minas-gema', 'torre-armadilha', 'slot-bonus'],
 };
 
 const ROTAS_TRILHA: Array<[string, TrilhaMusicaId]> = [
@@ -193,6 +200,7 @@ const ROTAS_TRILHA: Array<[string, TrilhaMusicaId]> = [
   ['/jogos/penalti', 'penalti'],
   ['/jogos/keno', 'keno'],
   ['/jogos/raspadinha', 'raspadinha'],
+  ['/jogos/hilo', 'hilo'],
 ];
 
 export function resolverTrilhaPorRota(pathname: string | null): TrilhaMusicaId {
