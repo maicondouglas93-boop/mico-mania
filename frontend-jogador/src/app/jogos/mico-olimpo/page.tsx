@@ -126,13 +126,45 @@ function esperarMs(ms: number): Promise<void> {
 
 type FaseGradeOlimpo =
   | 'PARADA'
-  | 'SAINDO'
+  | 'GIRANDO'
   | 'CAINDO'
   | 'DESTACANDO'
   | 'EXPLODINDO'
   | 'RAIO';
 
 const TODAS_POSICOES_OLIMPO = Array.from({ length: 30 }, (_, i) => i);
+
+const SIMBOLOS_ROLAGEM_VISUAL: CelulaMicoOlimpo[] = [
+  { simbolo: 'COROA_SOLAR' },
+  { simbolo: 'AMPULHETA_ASTRAL' },
+  { simbolo: 'ANEL_TROVAO' },
+  { simbolo: 'CALICE_ESMERALDA' },
+  { simbolo: 'GEMA_RUBI' },
+  { simbolo: 'GEMA_AMETISTA' },
+  { simbolo: 'GEMA_SAFIRA' },
+  { simbolo: 'GEMA_ESMERALDA' },
+  { simbolo: 'GEMA_AMBAR' },
+  { simbolo: 'SCATTER_MICO_REI' },
+  { simbolo: 'MULTIPLICADOR', multiplicador: 2 },
+  { simbolo: 'MULTIPLICADOR', multiplicador: 5 },
+  { simbolo: 'MULTIPLICADOR', multiplicador: 10 },
+];
+
+function gerarGradeRolagem(anterior: CelulaMicoOlimpo[]): CelulaMicoOlimpo[] {
+  const proxima: CelulaMicoOlimpo[] = new Array(30);
+  for (let col = 0; col < 6; col += 1) {
+    for (let row = 4; row >= 1; row -= 1) {
+      proxima[row * 6 + col] =
+        anterior[(row - 1) * 6 + col] ?? SIMBOLOS_ROLAGEM_VISUAL[0]!;
+    }
+    const sorteado =
+      SIMBOLOS_ROLAGEM_VISUAL[
+        Math.floor(Math.random() * SIMBOLOS_ROLAGEM_VISUAL.length)
+      ]!;
+    proxima[col] = { ...sorteado };
+  }
+  return proxima;
+}
 
 export default function PaginaMicoOlimpo() {
   useAudioJogo('mico-olimpo');
@@ -201,6 +233,16 @@ export default function PaginaMicoOlimpo() {
   const montadoRef = useRef(true);
   const saldoPendenteRef = useRef<ResumoSaldo | null>(null);
   const girandoRef = useRef(false);
+  const intervaloRolagemRef = useRef<ReturnType<typeof setInterval> | null>(
+    null,
+  );
+
+  const pararRolagemVisual = useCallback(() => {
+    if (intervaloRolagemRef.current) {
+      clearInterval(intervaloRolagemRef.current);
+      intervaloRolagemRef.current = null;
+    }
+  }, []);
 
   const aplicarSaldoPendente = useCallback(() => {
     if (saldoPendenteRef.current) {
@@ -214,9 +256,10 @@ export default function PaginaMicoOlimpo() {
     return () => {
       montadoRef.current = false;
       autoGiroAtivoRef.current = false;
+      pararRolagemVisual();
       aplicarSaldoPendente();
     };
-  }, [aplicarSaldoPendente]);
+  }, [aplicarSaldoPendente, pararRolagemVisual]);
 
   const carregarHistorico = useCallback(
     async (modo: ModoHistoricoMicoOlimpo = filtroHistorico) => {
@@ -509,6 +552,7 @@ export default function PaginaMicoOlimpo() {
     }
 
     aplicarSaldoPendente();
+    pararRolagemVisual();
     setErro(null);
     setOverlayBonus(null);
     setMostrarCelebracao(false);
@@ -519,7 +563,15 @@ export default function PaginaMicoOlimpo() {
     setOrbesAtivos(new Set());
     setFlashRaio(false);
     setGanhoRodadaAtual(0);
-    setFaseGrade('SAINDO');
+    setFaseGrade('GIRANDO');
+    setGradeVisivel((atual) => gerarGradeRolagem(atual));
+    intervaloRolagemRef.current = setInterval(
+      () => {
+        if (!montadoRef.current) return;
+        setGradeVisivel((atual) => gerarGradeRolagem(atual));
+      },
+      modoTurbo ? 65 : 95,
+    );
     girandoRef.current = true;
     setGirando(true);
     tocarFicha();
@@ -539,9 +591,10 @@ export default function PaginaMicoOlimpo() {
 
       const [resposta] = await Promise.all([
         requisicao,
-        esperarMs(modoTurbo ? 180 : 340),
+        esperarMs(modoTurbo ? 200 : 420),
       ]);
 
+      pararRolagemVisual();
       saldoPendenteRef.current = resposta.saldo;
       await reproduzirCascatas(
         resposta.rodada.resultado,
@@ -551,6 +604,7 @@ export default function PaginaMicoOlimpo() {
       void carregarHistorico(filtroHistorico);
       return true;
     } catch (err) {
+      pararRolagemVisual();
       aplicarSaldoPendente();
       setFaseGrade('PARADA');
       const msg =
@@ -563,6 +617,7 @@ export default function PaginaMicoOlimpo() {
       notificar({ tipo: 'erro', titulo: 'Erro ao girar', descricao: msg });
       return false;
     } finally {
+      pararRolagemVisual();
       girandoRef.current = false;
       if (montadoRef.current) {
         setGirando(false);
@@ -573,6 +628,7 @@ export default function PaginaMicoOlimpo() {
     sessaoBonus,
     valorApostado,
     regras,
+    pararRolagemVisual,
     aplicarSaldoPendente,
     reproduzirCascatas,
     carregarHistorico,
@@ -918,8 +974,13 @@ export default function PaginaMicoOlimpo() {
                   const ehScatter = celula.simbolo === 'SCATTER_MICO_REI';
 
                   const animacaoCelula =
-                    faseGrade === 'SAINDO'
-                      ? { y: 260, opacity: 0, scale: 0.92, rotate: 0 }
+                    faseGrade === 'GIRANDO'
+                      ? {
+                          y: [-(col % 2 === 0 ? 8 : 5), 6, 0],
+                          opacity: 0.92,
+                          scale: 0.97,
+                          rotate: 0,
+                        }
                       : explodindo
                         ? { scale: 0.1, opacity: 0, rotate: 18, y: 0 }
                         : destacada
@@ -929,11 +990,10 @@ export default function PaginaMicoOlimpo() {
                             : { y: 0, opacity: 1, scale: 1, rotate: 0 };
 
                   const transicaoCelula =
-                    faseGrade === 'SAINDO'
+                    faseGrade === 'GIRANDO'
                       ? {
-                          duration: modoTurbo ? 0.16 : 0.28,
-                          delay: col * 0.028 + (4 - row) * 0.015,
-                          ease: 'easeIn' as const,
+                          duration: modoTurbo ? 0.065 : 0.095,
+                          ease: 'linear' as const,
                         }
                       : explodindo
                         ? {
@@ -943,11 +1003,11 @@ export default function PaginaMicoOlimpo() {
                         : estaCaindo
                           ? {
                               type: 'spring' as const,
-                              stiffness: 320,
+                              stiffness: 360,
                               damping: 24,
                               delay:
-                                col * (modoTurbo ? 0.022 : 0.055) +
-                                (4 - row) * (modoTurbo ? 0.01 : 0.022),
+                                col * (modoTurbo ? 0.018 : 0.045) +
+                                (4 - row) * 0.012,
                             }
                           : { duration: modoTurbo ? 0.14 : 0.22 };
 
@@ -957,9 +1017,9 @@ export default function PaginaMicoOlimpo() {
                       initial={
                         estaCaindo
                           ? {
-                              y: -(180 + (4 - row) * 28),
-                              opacity: 0,
-                              scale: 0.92,
+                              y: -(56 + (4 - row) * 14),
+                              opacity: 0.45,
+                              scale: 0.94,
                             }
                           : false
                       }
@@ -971,9 +1031,11 @@ export default function PaginaMicoOlimpo() {
                           ? 'border-[#01DA7F] bg-[#01DA7F]/25 shadow-[0_0_16px_rgba(1,218,127,0.55)]'
                           : orbeAtivo
                             ? 'border-[#FFB800] bg-[#FFB800]/25 shadow-[0_0_18px_rgba(255,184,0,0.65)]'
-                            : ehScatter
-                              ? 'border-purple-400/60 bg-purple-950/50'
-                              : 'border-[#2B3748] bg-[#11192A]/90',
+                            : faseGrade === 'GIRANDO'
+                              ? 'border-[#FFB800]/55 bg-[#16213A]/95'
+                              : ehScatter
+                                ? 'border-purple-400/60 bg-purple-950/50'
+                                : 'border-[#2B3748] bg-[#11192A]/90',
                       )}
                     >
                       <IconeSimboloMicoOlimpo
