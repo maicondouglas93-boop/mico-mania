@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "tipos_jogo" ADD VALUE IF NOT EXISTS 'KENO_MICO';

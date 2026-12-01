@@ -87,6 +87,12 @@ export const CATALOGO_MUSICAS: Record<TrilhaMusicaId, DefinicaoTrilhaMusica> = {
     url: '/audio/musicas/crash.mp3',
     ganhoBase: 0.58,
   },
+  keno: {
+    id: 'keno',
+    rotulo: 'Pedras da Fortuna',
+    url: '/audio/musicas/plinko.mp3',
+    ganhoBase: 0.6,
+  },
 };
 
 export interface DefinicaoEfeitoSonoro {
@@ -164,6 +170,7 @@ export const GRUPOS_EFEITOS: Record<GrupoEfeitosId, readonly EfeitoSonoroId[]> =
     'minas-gema',
     'slot-bonus',
   ],
+  keno: ['plinko-pino-a', 'minas-gema', 'plinko-destino', 'slot-bonus'],
 };
 
 const ROTAS_TRILHA: Array<[string, TrilhaMusicaId]> = [
@@ -177,6 +184,7 @@ const ROTAS_TRILHA: Array<[string, TrilhaMusicaId]> = [
   ['/jogos/torre', 'torre'],
   ['/jogos/roda', 'roda'],
   ['/jogos/penalti', 'penalti'],
+  ['/jogos/keno', 'keno'],
 ];
 
 export function resolverTrilhaPorRota(pathname: string | null): TrilhaMusicaId {

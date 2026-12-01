@@ -6,6 +6,7 @@ import { obterRegrasCrashFoguete } from '../src/utilitarios/crashFoguete';
 import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
+import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
 import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
@@ -312,6 +313,30 @@ async function executarSemente(): Promise<void> {
       },
     });
 
+    const regrasKeno = obterRegrasKeno();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: {
+        tipoJogo_versao: {
+          tipoJogo: 'KENO_MICO',
+          versao: 1,
+        },
+      },
+      update: {},
+      create: {
+        tipoJogo: 'KENO_MICO',
+        versao: 1,
+        nomeExibicao: regrasKeno.nomeExibicao,
+        descricaoRegras: regrasKeno.descricaoRegras,
+        rtpTeoricoPercentual: regrasKeno.rtpTeoricoAlvoPercentual.toFixed(4),
+        margemCasaPercentual: regrasKeno.margemCasaAlvoPercentual.toFixed(4),
+        apostaMinima: regrasKeno.limitesAposta.minima.toFixed(2),
+        apostaMaxima: regrasKeno.limitesAposta.maxima.toFixed(2),
+        parametrosJson: regrasKeno as unknown as Prisma.InputJsonValue,
+        ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
     await prisma.configuracaoIndicacao.upsert({
       where: { id: 'padrao' },
       update: {},
@@ -327,7 +352,7 @@ async function executarSemente(): Promise<void> {
     });
 
     console.info(
-      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO, CRASH_FOGUETE, PLINKO, TORRE_MICO, RODA_MICO e PENALTI_MICO).',
+      '[seed] Configurações matemáticas iniciais v1 verificadas (ROLETA_EUROPEIA, DADO_JUSTO, CACA_NIQUEL, TIGRE_DA_SORTE, CAMPO_MINADO, CRASH_FOGUETE, PLINKO, TORRE_MICO, RODA_MICO, PENALTI_MICO e KENO_MICO).',
     );
   } finally {
     await prisma.$disconnect();

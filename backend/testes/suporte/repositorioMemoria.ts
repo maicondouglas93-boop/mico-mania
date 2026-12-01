@@ -43,6 +43,10 @@ import {
   RodadaRodaRegistro,
 } from '../../src/modelos/rodaMicoModelo';
 import {
+  RepositorioKeno,
+  RodadaKenoRegistro,
+} from '../../src/modelos/kenoMicoModelo';
+import {
   construirPartidaTorrePublica,
   RepositorioTorre,
   ResultadoAcaoTorre,
@@ -137,6 +141,7 @@ export type RodadaGenericaRegistro =
   | RodadaCampoMinadoRegistro
   | RodadaTorreRegistro
   | RodadaRodaRegistro
+  | RodadaKenoRegistro
   | RodadaPenaltiRegistro
   | RodadaCrashRegistro;
 
@@ -1125,6 +1130,137 @@ export function criarBancoMemoriaTeste(
         .filter(
           (r): r is RodadaRodaRegistro =>
             r.usuarioId === usuarioId && r.tipoJogo === 'RODA_MICO',
+        )
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+
+      const inicio = (paginacao.pagina - 1) * paginacao.limite;
+      return {
+        itens: filtradas.slice(inicio, inicio + paginacao.limite),
+        pagina: paginacao.pagina,
+        limite: paginacao.limite,
+        total: filtradas.length,
+      };
+    },
+  };
+
+  const repositorioKeno: RepositorioKeno = {
+    async executarRodada(comando) {
+      const existente = rodadas.find(
+        (r): r is RodadaKenoRegistro =>
+          r.chaveIdempotencia === comando.chaveIdempotencia,
+      );
+      if (existente) {
+        if (existente.usuarioId !== comando.usuarioId) {
+          throw new ErroAplicacao(
+            'Chave de idempotência já utilizada por outro usuário.',
+            409,
+            'CONFLITO_IDEMPOTENCIA',
+          );
+        }
+        const usuarioAtual = usuarios.get(comando.usuarioId)!;
+        return {
+          rodada: existente,
+          saldo: {
+            saldoDisponivel: deCentavos(usuarioAtual.saldoDisponivelCentavos),
+            saldoBloqueado: deCentavos(usuarioAtual.saldoBloqueadoCentavos),
+            moeda: 'BRL',
+          },
+          idempotente: true,
+        };
+      }
+
+      const usuario = usuarios.get(comando.usuarioId);
+      if (!usuario) {
+        throw new ErroAplicacao(
+          'Usuário não encontrado.',
+          404,
+          'USUARIO_NAO_ENCONTRADO',
+        );
+      }
+      if (!usuario.ativo) {
+        throw new ErroAplicacao('Usuário inativo.', 403, 'USUARIO_INATIVO');
+      }
+      if (usuario.saldoDisponivelCentavos < comando.valorApostadoCentavos) {
+        throw new ErroAplicacao(
+          'Saldo disponível insuficiente para realizar esta aposta.',
+          422,
+          'SALDO_INSUFICIENTE',
+        );
+      }
+
+      const avaliacao = comando.avaliarRodada();
+      const saldoInicial = usuario.saldoDisponivelCentavos;
+      const saldoAposDebito = saldoInicial - comando.valorApostadoCentavos;
+      const saldoFinal = saldoAposDebito + avaliacao.valorPremioCentavos;
+      usuario.saldoDisponivelCentavos = saldoFinal;
+
+      const rodada: RodadaKenoRegistro = {
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipoJogo: 'KENO_MICO',
+        risco: avaliacao.risco,
+        numerosEscolhidos: avaliacao.numerosEscolhidos,
+        numerosSorteados: avaliacao.numerosSorteados,
+        numerosAcertados: avaliacao.numerosAcertados,
+        quantidadeAcertos: avaliacao.quantidadeAcertos,
+        multiplicadorAplicado: avaliacao.multiplicadorAplicado,
+        valorApostado: deCentavos(avaliacao.valorApostadoCentavos),
+        valorPremio: deCentavos(avaliacao.valorPremioCentavos),
+        lucroLiquido: deCentavos(avaliacao.lucroLiquidoCentavos),
+        ganhou: avaliacao.ganhou,
+        rtpTeoricoPercentual: avaliacao.rtpTeoricoPercentual,
+        margemCasaPercentual: avaliacao.margemCasaPercentual,
+        chaveIdempotencia: comando.chaveIdempotencia,
+        criadoEm: proximoTimestamp(),
+      };
+      rodadas.push(rodada);
+
+      lancamentos.push({
+        id: randomUUID(),
+        usuarioId: usuario.id,
+        tipo: 'APOSTA_DEBITADA',
+        valor: deCentavos(-avaliacao.valorApostadoCentavos),
+        saldoAnterior: deCentavos(saldoInicial),
+        saldoPosterior: deCentavos(saldoAposDebito),
+        referenciaId: rodada.id,
+        chaveIdempotencia: `rodada:aposta:${rodada.id}`,
+        descricao: `Débito de aposta no Keno do Mico (${avaliacao.numerosEscolhidos.length} números, risco ${avaliacao.risco})`,
+        metadados: { rodadaId: rodada.id },
+        criadoEm: proximoTimestamp(),
+      });
+
+      if (avaliacao.valorPremioCentavos > 0) {
+        lancamentos.push({
+          id: randomUUID(),
+          usuarioId: usuario.id,
+          tipo: 'PREMIO_CREDITADO',
+          valor: deCentavos(avaliacao.valorPremioCentavos),
+          saldoAnterior: deCentavos(saldoAposDebito),
+          saldoPosterior: deCentavos(saldoFinal),
+          referenciaId: rodada.id,
+          chaveIdempotencia: `rodada:premio:${rodada.id}`,
+          descricao: `Prêmio do Keno do Mico (${avaliacao.quantidadeAcertos}/${avaliacao.numerosEscolhidos.length} acertos, ${avaliacao.multiplicadorAplicado.toFixed(2)}x)`,
+          metadados: { rodadaId: rodada.id },
+          criadoEm: proximoTimestamp(),
+        });
+      }
+
+      return {
+        rodada,
+        saldo: {
+          saldoDisponivel: deCentavos(saldoFinal),
+          saldoBloqueado: deCentavos(usuario.saldoBloqueadoCentavos),
+          moeda: 'BRL',
+        },
+        idempotente: false,
+      };
+    },
+
+    async listarHistoricoUsuario(usuarioId, paginacao) {
+      const filtradas = rodadas
+        .filter(
+          (r): r is RodadaKenoRegistro =>
+            r.usuarioId === usuarioId && r.tipoJogo === 'KENO_MICO',
         )
         .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
 
@@ -4204,6 +4340,7 @@ export function criarBancoMemoriaTeste(
       torre: repositorioTorre,
       roda: repositorioRoda,
       penalti: repositorioPenalti,
+      keno: repositorioKeno,
       auditoria: repositorioAuditoria,
       deposito: repositorioDeposito,
       financeiro: repositorioFinanceiro,

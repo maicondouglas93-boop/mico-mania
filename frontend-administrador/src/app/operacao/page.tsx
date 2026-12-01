@@ -35,6 +35,7 @@ const CATALOGO_MODALIDADES: {
   { tipoJogo: 'TORRE_MICO', modalidade: 'ESPECIAIS_MICO', rotuloModalidade: 'Especiais Mico' },
   { tipoJogo: 'RODA_MICO', modalidade: 'ESPECIAIS_MICO', rotuloModalidade: 'Especiais Mico' },
   { tipoJogo: 'PENALTI_MICO', modalidade: 'ESPECIAIS_MICO', rotuloModalidade: 'Especiais Mico' },
+  { tipoJogo: 'KENO_MICO', modalidade: 'ESPECIAIS_MICO', rotuloModalidade: 'Especiais Mico' },
 ];
 
 export default function PaginaCatalogoOperacao() {
@@ -96,10 +97,10 @@ export default function PaginaCatalogoOperacao() {
         valorAtivo={modalidade}
         aoSelecionar={setModalidade}
         opcoes={[
-          { valor: 'TODOS', rotulo: 'Todos os Jogos (10)' },
+          { valor: 'TODOS', rotulo: 'Todos os Jogos (11)' },
           { valor: 'SLOTS_MESA', rotulo: 'Slots & Mesa (4)' },
           { valor: 'INSTANTANEOS_CRASH', rotulo: 'Instantâneos & Crash (3)' },
-          { valor: 'ESPECIAIS_MICO', rotulo: 'Especiais Mico (3)' },
+          { valor: 'ESPECIAIS_MICO', rotulo: 'Especiais Mico (4)' },
         ]}
         extrasDireita={
           <button

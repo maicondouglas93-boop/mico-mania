@@ -11,6 +11,7 @@ import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { paraCentavos } from '../src/utilitarios/moeda';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
+import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
 import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
@@ -262,6 +263,22 @@ async function iniciarServidorMemoria(): Promise<void> {
       apostaMinimaCentavos: Math.round(regrasPenalti.limitesAposta.minima * 100),
       apostaMaximaCentavos: Math.round(regrasPenalti.limitesAposta.maxima * 100),
       parametros: regrasPenalti as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('KENO_MICO')) {
+    const regrasKeno = obterRegrasKeno();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'KENO_MICO',
+      nomeExibicao: regrasKeno.nomeExibicao,
+      descricaoRegras: regrasKeno.descricaoRegras,
+      rtpTeoricoPercentual: regrasKeno.rtpTeoricoAlvoPercentual,
+      margemCasaPercentual: regrasKeno.margemCasaAlvoPercentual,
+      apostaMinimaCentavos: Math.round(regrasKeno.limitesAposta.minima * 100),
+      apostaMaximaCentavos: Math.round(regrasKeno.limitesAposta.maxima * 100),
+      parametros: regrasKeno as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });

@@ -24,6 +24,7 @@ const JOGOS_LISTA: TipoJogo[] = [
   'TORRE_MICO',
   'RODA_MICO',
   'PENALTI_MICO',
+  'KENO_MICO',
   'CAMPO_MINADO',
   'CACA_NIQUEL',
   'ROLETA_EUROPEIA',

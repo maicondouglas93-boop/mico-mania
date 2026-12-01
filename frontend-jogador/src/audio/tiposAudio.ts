@@ -17,7 +17,8 @@ export type TrilhaMusicaId =
   | 'dado-justo'
   | 'torre'
   | 'roda'
-  | 'penalti';
+  | 'penalti'
+  | 'keno';
 
 export type EfeitoSonoroId =
   | 'ui-clique'
@@ -61,7 +62,8 @@ export type GrupoEfeitosId =
   | 'dado-justo'
   | 'torre'
   | 'roda'
-  | 'penalti';
+  | 'penalti'
+  | 'keno';
 
 export type IdLoopAudio = 'crash-motor' | 'roleta-giro';
 

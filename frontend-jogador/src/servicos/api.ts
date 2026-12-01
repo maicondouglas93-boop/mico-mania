@@ -1629,3 +1629,91 @@ export function listarHistoricoPenalti(
     { token },
   );
 }
+
+// ============================================================================
+// Keno do Mico (36 pedras • 1 a 10 escolhas • 10 sorteadas • 3 níveis de risco)
+// ============================================================================
+
+export type RiscoKeno = 'BAIXO' | 'MEDIO' | 'ALTO';
+export type QuantidadeEscolhasKeno = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export interface TabelaKenoPorRisco {
+  multiplicadores: number[];
+  probabilidadesPercentuais: number[];
+  rtpTeoricoPercentual: number;
+}
+
+export interface RegrasKeno {
+  jogo: 'KENO_MICO';
+  nomeExibicao: string;
+  descricaoRegras: string;
+  totalNumeros: number;
+  quantidadeSorteada: number;
+  maximoEscolhas: number;
+  rtpTeoricoAlvoPercentual: number;
+  margemCasaAlvoPercentual: number;
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+    moeda: 'BRL';
+  };
+  riscosPermitidos: RiscoKeno[];
+  tabelas: Record<QuantidadeEscolhasKeno, Record<RiscoKeno, TabelaKenoPorRisco>>;
+}
+
+export interface RodadaKenoRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'KENO_MICO';
+  risco: RiscoKeno;
+  numerosEscolhidos: number[];
+  numerosSorteados: number[];
+  numerosAcertados: number[];
+  quantidadeAcertos: number;
+  multiplicadorAplicado: number;
+  valorApostado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  ganhou: boolean;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoRodadaKeno {
+  rodada: RodadaKenoRegistro;
+  saldo: ResumoSaldo;
+  idempotente: boolean;
+}
+
+export function obterRegrasKeno(): Promise<RegrasKeno> {
+  return requisitar('/api/jogos/keno/regras');
+}
+
+export function apostarKeno(
+  token: string,
+  dados: {
+    numerosEscolhidos: number[];
+    risco: RiscoKeno;
+    valorApostado: number;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoRodadaKeno> {
+  return requisitar('/api/jogos/keno/apostar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoKeno(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaKenoRegistro>> {
+  return requisitar(
+    `/api/jogos/keno/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}

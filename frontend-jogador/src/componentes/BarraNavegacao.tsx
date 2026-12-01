@@ -44,6 +44,12 @@ import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
   {
+    href: '/jogos/keno',
+    rotulo: 'Keno Mico',
+    imagem: '/imagens/jogo-keno.jpg',
+    icone: LayoutGrid,
+  },
+  {
     href: '/jogos/penalti',
     rotulo: 'Pênalti',
     imagem: '/imagens/jogo-penalti.jpg',

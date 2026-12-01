@@ -248,3 +248,21 @@ export function tocarGolPenalti(golsMarcados: number): void {
 export function tocarDefesaPenalti(): void {
   gerenciadorAudio.tocarEfeito('torre-armadilha', { throttleMs: 250 });
 }
+
+// ---------- Keno do Mico ----------
+
+export function tocarPedraKeno(indice: number): void {
+  const rate = 0.92 + Math.min(9, Math.max(0, indice)) * 0.035;
+  gerenciadorAudio.tocarEfeito('plinko-pino-a', {
+    playbackRate: rate,
+    throttleMs: 20,
+  });
+}
+
+export function tocarAcertoKeno(acertos: number): void {
+  const rate = 0.96 + Math.min(8, Math.max(0, acertos - 1)) * 0.05;
+  gerenciadorAudio.tocarEfeito('minas-gema', {
+    playbackRate: rate,
+    throttleMs: 25,
+  });
+}

@@ -45,6 +45,14 @@ interface JogoCatalogo {
 
 const JOGOS_CATALOGO: JogoCatalogo[] = [
   {
+    id: 'keno',
+    href: '/jogos/keno',
+    titulo: 'Keno do Mico',
+    categoria: 'INSTANTANEOS',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-keno.jpg',
+  },
+  {
     id: 'penalti',
     href: '/jogos/penalti',
     titulo: 'Pênalti do Mico',
