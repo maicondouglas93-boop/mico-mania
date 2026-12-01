@@ -44,6 +44,12 @@ import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
   {
+    href: '/jogos/raspadinha',
+    rotulo: 'Raspadinha',
+    imagem: '/imagens/jogo-raspadinha.jpg',
+    icone: Sparkles,
+  },
+  {
     href: '/jogos/keno',
     rotulo: 'Keno Mico',
     imagem: '/imagens/jogo-keno.jpg',

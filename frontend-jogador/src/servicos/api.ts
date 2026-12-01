@@ -1717,3 +1717,103 @@ export function listarHistoricoKeno(
     { token },
   );
 }
+
+// ============================================================================
+// Raspadinha do Mico (cartela 3x3 • 3 níveis • 90% RTP)
+// ============================================================================
+
+export type RiscoRaspadinha = 'BAIXO' | 'MEDIO' | 'ALTO';
+export type SimboloRaspadinha =
+  | 'BANANA'
+  | 'MOEDA'
+  | 'TREVO'
+  | 'RUBI'
+  | 'DIAMANTE'
+  | 'COROA'
+  | 'MICO_OURO';
+
+export interface FaixaRaspadinha {
+  simbolo: SimboloRaspadinha;
+  multiplicador: number;
+  peso: number;
+  probabilidadePercentual: number;
+}
+
+export interface TabelaRaspadinhaPorRisco {
+  faixas: FaixaRaspadinha[];
+  chanceVitoriaPercentual: number;
+  multiplicadorMaximo: number;
+  rtpTeoricoPercentual: number;
+}
+
+export interface RegrasRaspadinha {
+  jogo: 'RASPADINHA_MICO';
+  nomeExibicao: string;
+  descricaoRegras: string;
+  totalCasas: number;
+  rtpTeoricoAlvoPercentual: number;
+  margemCasaAlvoPercentual: number;
+  limitesAposta: {
+    minima: number;
+    maxima: number;
+    moeda: 'BRL';
+  };
+  riscosPermitidos: RiscoRaspadinha[];
+  simbolos: SimboloRaspadinha[];
+  tabelas: Record<RiscoRaspadinha, TabelaRaspadinhaPorRisco>;
+}
+
+export interface RodadaRaspadinhaRegistro {
+  id: string;
+  usuarioId: string;
+  tipoJogo: 'RASPADINHA_MICO';
+  risco: RiscoRaspadinha;
+  simboloVencedor: SimboloRaspadinha | null;
+  grade: SimboloRaspadinha[];
+  posicoesVencedoras: number[];
+  multiplicadorAplicado: number;
+  valorApostado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  ganhou: boolean;
+  rtpTeoricoPercentual: number;
+  margemCasaPercentual: number;
+  chaveIdempotencia: string;
+  criadoEm: string;
+}
+
+export interface ResultadoRodadaRaspadinha {
+  rodada: RodadaRaspadinhaRegistro;
+  saldo: ResumoSaldo;
+  idempotente: boolean;
+}
+
+export function obterRegrasRaspadinha(): Promise<RegrasRaspadinha> {
+  return requisitar('/api/jogos/raspadinha/regras');
+}
+
+export function apostarRaspadinha(
+  token: string,
+  dados: {
+    risco: RiscoRaspadinha;
+    valorApostado: number;
+    chaveIdempotencia?: string;
+  },
+): Promise<ResultadoRodadaRaspadinha> {
+  return requisitar('/api/jogos/raspadinha/apostar', {
+    metodo: 'POST',
+    token,
+    corpo: dados,
+  });
+}
+
+export function listarHistoricoRaspadinha(
+  token: string,
+  pagina = 1,
+  limite = 10,
+): Promise<ResultadoPaginado<RodadaRaspadinhaRegistro>> {
+  return requisitar(
+    `/api/jogos/raspadinha/historico?pagina=${pagina}&limite=${limite}`,
+    { token },
+  );
+}

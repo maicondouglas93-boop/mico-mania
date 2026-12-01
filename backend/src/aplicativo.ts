@@ -19,6 +19,7 @@ import { criarRepositorioIndicacaoPrisma } from './modelos/indicacaoModelo';
 import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
 import { criarRepositorioPenaltiPrisma } from './modelos/penaltiMicoModelo';
 import { criarRepositorioKenoPrisma } from './modelos/kenoMicoModelo';
+import { criarRepositorioRaspadinhaPrisma } from './modelos/raspadinhaMicoModelo';
 import { criarRepositorioRodaPrisma } from './modelos/rodaMicoModelo';
 import { criarRepositorioRoletaPrisma } from './modelos/roletaModelo';
 import { criarRepositorioSaquePrisma } from './modelos/saqueModelo';
@@ -44,6 +45,7 @@ import {
 } from './servicos/mercadoPagoCliente';
 import { SimboloCacaNiquel } from './utilitarios/cacaNiquel';
 import { GradeTigre } from './utilitarios/tigreDaSorte';
+import type { RiscoRaspadinha, SorteioRaspadinha } from './utilitarios/raspadinhaMico';
 
 const SEGREDO_JWT_APENAS_TESTE =
   'segredo_exclusivo_para_suite_de_testes_automatizados_32';
@@ -94,6 +96,7 @@ export interface OpcoesAplicativo {
   sortearSegmentoRoda?: (segmentos: 10 | 20 | 30) => number;
   sortearDefesasPenalti?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL') => number[][];
   sortearNumerosKeno?: () => number[];
+  sortearBilheteRaspadinha?: (risco: RiscoRaspadinha) => SorteioRaspadinha;
   obterAgoraMsCrash?: () => number;
 }
 
@@ -121,6 +124,7 @@ function resolverRepositorios(
     roda: criarRepositorioRodaPrisma(prisma),
     penalti: criarRepositorioPenaltiPrisma(prisma),
     keno: criarRepositorioKenoPrisma(prisma),
+    raspadinha: criarRepositorioRaspadinhaPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),
     financeiro: criarRepositorioFinanceiroPrisma(prisma),
@@ -326,6 +330,7 @@ export function criarAplicativo(opcoes: OpcoesAplicativo = {}): Express {
       sortearSegmentoRoda: opcoes.sortearSegmentoRoda,
       sortearDefesasPenalti: opcoes.sortearDefesasPenalti,
       sortearNumerosKeno: opcoes.sortearNumerosKeno,
+      sortearBilheteRaspadinha: opcoes.sortearBilheteRaspadinha,
     }),
   );
 

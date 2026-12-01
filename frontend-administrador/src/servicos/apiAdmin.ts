@@ -94,7 +94,8 @@ export type TipoJogo =
   | 'TORRE_MICO'
   | 'RODA_MICO'
   | 'PENALTI_MICO'
-  | 'KENO_MICO';
+  | 'KENO_MICO'
+  | 'RASPADINHA_MICO';
 
 export interface ResumoAuditoriaPlataforma {
   totalUsuarios: number;

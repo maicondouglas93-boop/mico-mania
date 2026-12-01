@@ -48,6 +48,7 @@ enum TipoJogo {
   RODA_MICO
   PENALTI_MICO
   KENO_MICO
+  RASPADINHA_MICO
 
   @@map("tipos_jogo")
 }

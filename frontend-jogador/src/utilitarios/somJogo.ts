@@ -266,3 +266,20 @@ export function tocarAcertoKeno(acertos: number): void {
     throttleMs: 25,
   });
 }
+
+// ---------- Raspadinha do Mico ----------
+
+export function tocarRasparCasa(indice: number): void {
+  const rate = 0.94 + Math.min(8, Math.max(0, indice)) * 0.04;
+  gerenciadorAudio.tocarEfeito('plinko-pino-a', {
+    playbackRate: rate,
+    throttleMs: 18,
+  });
+}
+
+export function tocarParRaspadinha(): void {
+  gerenciadorAudio.tocarEfeito('minas-gema', {
+    playbackRate: 1.08,
+    throttleMs: 80,
+  });
+}

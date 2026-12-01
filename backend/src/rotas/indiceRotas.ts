@@ -15,6 +15,7 @@ import { RepositorioPenalti } from '../modelos/penaltiMicoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
 import { RepositorioSaque } from '../modelos/saqueModelo';
 import { RepositorioKeno } from '../modelos/kenoMicoModelo';
+import { RepositorioRaspadinha } from '../modelos/raspadinhaMicoModelo';
 import { RepositorioRoda } from '../modelos/rodaMicoModelo';
 import { RepositorioTorre } from '../modelos/torreMicoModelo';
 import {
@@ -40,6 +41,7 @@ import { criarIndicacaoServico } from '../servicos/indicacaoServico';
 import { criarPlinkoServico } from '../servicos/plinkoServico';
 import { criarPenaltiMicoServico } from '../servicos/penaltiMicoServico';
 import { criarKenoMicoServico } from '../servicos/kenoMicoServico';
+import { criarRaspadinhaMicoServico } from '../servicos/raspadinhaMicoServico';
 import { criarRodaMicoServico } from '../servicos/rodaMicoServico';
 import { criarRoletaEuropeiaServico } from '../servicos/roletaEuropeiaServico';
 import { criarSaudeServico, DependenciasSaudeServico } from '../servicos/saudeServico';
@@ -51,6 +53,7 @@ import {
   criarCacheValidacaoAuth,
 } from '../utilitarios/cacheRapido';
 import { GradeTigre } from '../utilitarios/tigreDaSorte';
+import type { RiscoRaspadinha, SorteioRaspadinha } from '../utilitarios/raspadinhaMico';
 import { criarAdministracaoRotas } from './administracaoRotas';
 import { criarAutenticacaoRotas } from './autenticacaoRotas';
 import { criarCacaNiquelRotas } from './cacaNiquelRotas';
@@ -62,6 +65,7 @@ import { criarIndicacaoRotas } from './indicacaoRotas';
 import { criarPlinkoRotas } from './plinkoRotas';
 import { criarPenaltiMicoRotas } from './penaltiMicoRotas';
 import { criarKenoMicoRotas } from './kenoMicoRotas';
+import { criarRaspadinhaMicoRotas } from './raspadinhaMicoRotas';
 import { criarRodaMicoRotas } from './rodaMicoRotas';
 import { criarRoletaEuropeiaRotas } from './roletaEuropeiaRotas';
 import { criarSaudeRotas } from './saudeRotas';
@@ -84,6 +88,7 @@ export interface RepositoriosApi {
   roda?: RepositorioRoda;
   penalti?: RepositorioPenalti;
   keno?: RepositorioKeno;
+  raspadinha?: RepositorioRaspadinha;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
   financeiro?: RepositorioFinanceiro;
@@ -136,6 +141,7 @@ export interface DependenciasRotasApi {
   sortearSegmentoRoda?: (segmentos: 10 | 20 | 30) => number;
   sortearDefesasPenalti?: (dificuldade: 'FACIL' | 'MEDIO' | 'DIFICIL') => number[][];
   sortearNumerosKeno?: () => number[];
+  sortearBilheteRaspadinha?: (risco: RiscoRaspadinha) => SorteioRaspadinha;
 }
 
 /**
@@ -363,6 +369,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
         sortearNumeros: dependencias.sortearNumerosKeno,
       })
     : null;
+  const raspadinhaServico = dependencias.repositorios.raspadinha
+    ? criarRaspadinhaMicoServico({
+        repositorioRaspadinha: dependencias.repositorios.raspadinha,
+        repositorioAuditoria,
+        sortearBilhete: dependencias.sortearBilheteRaspadinha,
+      })
+    : null;
 
   roteador.use(limitadorGlobal);
 
@@ -471,6 +484,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       '/jogos/keno',
       limitadorJogos,
       criarKenoMicoRotas(kenoServico, autenticacaoObrigatoria),
+    );
+  }
+  if (raspadinhaServico) {
+    roteador.use(
+      '/jogos/raspadinha',
+      limitadorJogos,
+      criarRaspadinhaMicoRotas(raspadinhaServico, autenticacaoObrigatoria),
     );
   }
 

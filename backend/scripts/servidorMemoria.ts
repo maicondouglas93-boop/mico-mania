@@ -12,6 +12,7 @@ import { paraCentavos } from '../src/utilitarios/moeda';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
 import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
+import { obterRegrasRaspadinha } from '../src/utilitarios/raspadinhaMico';
 import { obterRegrasRoda } from '../src/utilitarios/rodaMico';
 import { obterRegrasRoletaEuropeia } from '../src/utilitarios/roletaEuropeia';
 import { gerarHashSenha } from '../src/utilitarios/senha';
@@ -279,6 +280,26 @@ async function iniciarServidorMemoria(): Promise<void> {
       apostaMinimaCentavos: Math.round(regrasKeno.limitesAposta.minima * 100),
       apostaMaximaCentavos: Math.round(regrasKeno.limitesAposta.maxima * 100),
       parametros: regrasKeno as unknown as Record<string, unknown>,
+      ativa: true,
+      criadoPorId: admin.id,
+    });
+  }
+
+  if (!tiposPresentes.has('RASPADINHA_MICO')) {
+    const regrasRaspadinha = obterRegrasRaspadinha();
+    await banco.repositorios.auditoria.criarNovaVersaoConfiguracao({
+      tipoJogo: 'RASPADINHA_MICO',
+      nomeExibicao: regrasRaspadinha.nomeExibicao,
+      descricaoRegras: regrasRaspadinha.descricaoRegras,
+      rtpTeoricoPercentual: regrasRaspadinha.rtpTeoricoAlvoPercentual,
+      margemCasaPercentual: regrasRaspadinha.margemCasaAlvoPercentual,
+      apostaMinimaCentavos: Math.round(
+        regrasRaspadinha.limitesAposta.minima * 100,
+      ),
+      apostaMaximaCentavos: Math.round(
+        regrasRaspadinha.limitesAposta.maxima * 100,
+      ),
+      parametros: regrasRaspadinha as unknown as Record<string, unknown>,
       ativa: true,
       criadoPorId: admin.id,
     });
