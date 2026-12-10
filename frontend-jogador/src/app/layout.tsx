@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Prompt } from 'next/font/google';
 import './globals.css';
-import { BarraInferior } from '@/componentes/BarraInferior';
-import { BarraNavegacao } from '@/componentes/BarraNavegacao';
-import { BannerInstalarPwa } from '@/componentes/BannerInstalarPwa';
+import { CascaAplicacao } from '@/componentes/CascaAplicacao';
 import {
   ProvedorMovimento,
   ProvedorNotificacoes,
@@ -93,12 +91,7 @@ export default function LayoutRaiz({
               <ProvedorAudio>
                 <ProvedorPwa>
                   <ProvedorModalDeposito>
-                    <BarraNavegacao />
-                    <BannerInstalarPwa />
-                    <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 py-3 pb-24 sm:px-4 sm:py-6 sm:pb-24">
-                      {children}
-                    </main>
-                    <BarraInferior />
+                    <CascaAplicacao>{children}</CascaAplicacao>
                   </ProvedorModalDeposito>
                 </ProvedorPwa>
               </ProvedorAudio>

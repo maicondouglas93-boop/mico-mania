@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { SITE_INDISPONIVEL } from '@/configuracoes/modoSite';
 import {
   cadastrarUsuario,
   definirTokenEmMemoria,
@@ -101,6 +102,11 @@ export function ProvedorAutenticacao({
   }, [token, limparEstadoLocal]);
 
   useEffect(() => {
+    if (SITE_INDISPONIVEL) {
+      setCarregando(false);
+      return;
+    }
+
     window.localStorage.removeItem(CHAVE_LEGADA_TOKEN_JOGADOR);
 
     registrarManipuladoresSessao({
