@@ -1976,6 +1976,46 @@ export interface RodadaCofre {
 
 const API_COFRE = '/api/jogos/cofre-do-mico';
 
+export type CompetidorCorrida = 'brasa' | 'raio' | 'nevoa' | 'folha';
+
+export interface RegrasCorrida {
+  nomeExibicao: string;
+  competidores: { id: CompetidorCorrida; nome: string }[];
+  chanceVitoriaPercentual: number;
+  multiplicadorVitoria: number;
+  rtpTeoricoPercentual: number;
+  limitesAposta: { minima: number; maxima: number };
+}
+
+export interface RodadaCorrida {
+  id: string;
+  competidor: CompetidorCorrida;
+  ordemChegada: CompetidorCorrida[];
+  ganhou: boolean;
+  valorApostado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  multiplicadorAplicado: number;
+  criadoEm: string;
+}
+
+const API_CORRIDA = '/api/jogos/corrida-do-mico';
+
+export function obterRegrasCorrida(signal?: AbortSignal): Promise<RegrasCorrida> {
+  return requisitar(`${API_CORRIDA}/regras`, { signal });
+}
+
+export function apostarCorrida(
+  token: string,
+  corpo: { competidor: CompetidorCorrida; valorApostado: number; chaveIdempotencia: string },
+): Promise<{ rodada: RodadaCorrida; saldo: ResumoSaldo }> {
+  return requisitar(`${API_CORRIDA}/apostar`, { token, metodo: 'POST', corpo });
+}
+
+export function listarHistoricoCorrida(token: string, signal?: AbortSignal): Promise<ResultadoPaginado<RodadaCorrida>> {
+  return requisitar(`${API_CORRIDA}/historico?limite=5`, { token, signal });
+}
+
 export function obterRegrasCofre(signal?: AbortSignal): Promise<RegrasCofre> {
   return requisitar(`${API_COFRE}/regras`, { signal });
 }

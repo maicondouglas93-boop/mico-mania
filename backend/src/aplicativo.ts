@@ -20,6 +20,7 @@ import { criarRepositorioPlinkoPrisma } from './modelos/plinkoModelo';
 import { criarRepositorioPenaltiPrisma } from './modelos/penaltiMicoModelo';
 import { criarRepositorioHiLoPrisma } from './modelos/hiloMicoModelo';
 import { criarRepositorioCofrePrisma } from './modelos/cofreMicoModelo';
+import { criarRepositorioCorridaPrisma } from './modelos/corridaMicoModelo';
 import { criarRepositorioMicoOlimpoPrisma } from './modelos/micoOlimpoModelo';
 import { criarRepositorioKenoPrisma } from './modelos/kenoMicoModelo';
 import { criarRepositorioRaspadinhaPrisma } from './modelos/raspadinhaMicoModelo';
@@ -133,6 +134,7 @@ function resolverRepositorios(
     raspadinha: criarRepositorioRaspadinhaPrisma(prisma),
     hilo: criarRepositorioHiLoPrisma(prisma),
     cofre: criarRepositorioCofrePrisma(prisma),
+    corrida: criarRepositorioCorridaPrisma(prisma),
     micoOlimpo: criarRepositorioMicoOlimpoPrisma(prisma),
     auditoria: criarRepositorioAuditoriaPrisma(prisma),
     deposito: criarRepositorioDepositoPrisma(prisma),

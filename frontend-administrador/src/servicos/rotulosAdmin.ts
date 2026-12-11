@@ -20,6 +20,7 @@ export const ROTULOS_JOGO: Record<TipoJogo, string> = {
   HILO_MICO: 'Hi-Lo do Mico',
   MICO_OLIMPO: 'Mico Olimpo',
   COFRE_MICO: 'Cofre do Mico',
+  CORRIDA_MICO: 'Corrida do Mico',
   CACA_NIQUEL: 'Caça-Níquel 777',
   ROLETA_EUROPEIA: 'Roleta Europeia',
   DADO_JUSTO: 'Dado Justo',

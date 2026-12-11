@@ -38,7 +38,8 @@ export type TipoJogoSistema =
   | 'RASPADINHA_MICO'
   | 'HILO_MICO'
   | 'MICO_OLIMPO'
-  | 'COFRE_MICO';
+  | 'COFRE_MICO'
+  | 'CORRIDA_MICO';
 
 export interface ConfiguracaoJogoRegistro {
   id: string;

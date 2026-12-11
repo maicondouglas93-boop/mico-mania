@@ -37,6 +37,7 @@ const tiposJogoEnum = z.enum([
   'HILO_MICO',
   'MICO_OLIMPO',
   'COFRE_MICO',
+  'CORRIDA_MICO',
 ]);
 
 export const esquemaFiltroLedgerAdmin = esquemaPaginacao.extend({

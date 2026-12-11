@@ -10,6 +10,7 @@ import {
   Bomb,
   Castle,
   CheckCircle2,
+  Flag,
   ChevronRight,
   Crown,
   Dices,
@@ -46,6 +47,12 @@ import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
+  {
+    href: '/jogos/corrida-do-mico',
+    rotulo: 'Corrida do Mico',
+    imagem: '/imagens/jogo-corrida-do-mico.webp',
+    icone: Flag,
+  },
   {
     href: '/jogos/cofre-do-mico',
     rotulo: 'Cofre do Mico',

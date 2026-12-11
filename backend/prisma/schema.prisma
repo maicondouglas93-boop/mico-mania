@@ -52,6 +52,7 @@ enum TipoJogo {
   HILO_MICO
   MICO_OLIMPO
   COFRE_MICO
+  CORRIDA_MICO
 
   @@map("tipos_jogo")
 }
