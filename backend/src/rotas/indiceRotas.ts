@@ -13,6 +13,7 @@ import { RepositorioIndicacao } from '../modelos/indicacaoModelo';
 import { RepositorioPlinko } from '../modelos/plinkoModelo';
 import { RepositorioPenalti } from '../modelos/penaltiMicoModelo';
 import { RepositorioHiLo } from '../modelos/hiloMicoModelo';
+import type { RepositorioCofre } from '../modelos/cofreMicoModelo';
 import { RepositorioMicoOlimpo } from '../modelos/micoOlimpoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
 import { RepositorioSaque } from '../modelos/saqueModelo';
@@ -72,6 +73,7 @@ import { criarIndicacaoRotas } from './indicacaoRotas';
 import { criarPlinkoRotas } from './plinkoRotas';
 import { criarPenaltiMicoRotas } from './penaltiMicoRotas';
 import { criarHiLoMicoRotas } from './hiloMicoRotas';
+import { criarCofreMicoRotas } from './cofreMicoRotas';
 import { criarMicoOlimpoRotas } from './micoOlimpoRotas';
 import { criarKenoMicoRotas } from './kenoMicoRotas';
 import { criarRaspadinhaMicoRotas } from './raspadinhaMicoRotas';
@@ -99,6 +101,7 @@ export interface RepositoriosApi {
   keno?: RepositorioKeno;
   raspadinha?: RepositorioRaspadinha;
   hilo?: RepositorioHiLo;
+  cofre?: RepositorioCofre;
   micoOlimpo?: RepositorioMicoOlimpo;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
@@ -525,6 +528,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       '/jogos/hilo',
       limitadorJogos,
       criarHiLoMicoRotas(hiLoServico, autenticacaoObrigatoria),
+    );
+  }
+  if (dependencias.repositorios.cofre) {
+    roteador.use(
+      '/jogos/cofre-do-mico',
+      limitadorJogos,
+      criarCofreMicoRotas(dependencias.repositorios.cofre, autenticacaoObrigatoria),
     );
   }
   if (micoOlimpoServico) {

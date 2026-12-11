@@ -45,6 +45,14 @@ interface JogoCatalogo {
 
 const JOGOS_CATALOGO: JogoCatalogo[] = [
   {
+    id: 'cofre-do-mico',
+    href: '/jogos/cofre-do-mico',
+    titulo: 'Cofre do Mico',
+    categoria: 'MESA',
+    selo: 'NOVO',
+    imagem: '/imagens/jogo-cofre-do-mico.webp',
+  },
+  {
     id: 'mico-olimpo',
     href: '/jogos/mico-olimpo',
     titulo: 'Mico Olimpo',

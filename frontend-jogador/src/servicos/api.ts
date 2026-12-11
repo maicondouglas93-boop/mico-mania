@@ -1946,6 +1946,60 @@ export function obterRegrasHiLo(): Promise<RegrasHiLo> {
   return requisitar('/api/jogos/hilo/regras');
 }
 
+export type SimboloCofre = 'moeda' | 'chave' | 'esmeralda' | 'coroa' | 'estrela';
+export type CombinacaoCofre = 'trio' | 'tesouro' | 'par';
+type MultiplicadoresCofre = Record<CombinacaoCofre, number>;
+
+export interface RegrasCofre {
+  limitesAposta: { minima: number; maxima: number };
+  multiplicadores: MultiplicadoresCofre;
+  rtpTeoricoPercentual: number;
+}
+
+export interface PartidaCofre {
+  id: string;
+  simbolos: SimboloCofre[];
+  valorApostado: number;
+  rtpTeoricoPercentual: number;
+  multiplicadores: MultiplicadoresCofre;
+}
+
+export interface RodadaCofre {
+  id: string;
+  simbolos: SimboloCofre[];
+  combinacao: CombinacaoCofre | null;
+  valorApostado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+  multiplicadorAplicado: number;
+}
+
+const API_COFRE = '/api/jogos/cofre-do-mico';
+
+export function obterRegrasCofre(signal?: AbortSignal): Promise<RegrasCofre> {
+  return requisitar(`${API_COFRE}/regras`, { signal });
+}
+
+export function obterPartidaCofre(token: string, signal?: AbortSignal): Promise<{ partida: PartidaCofre | null }> {
+  return requisitar(`${API_COFRE}/ativa`, { token, signal });
+}
+
+export function obterHistoricoCofre(token: string, signal?: AbortSignal): Promise<ResultadoPaginado<RodadaCofre>> {
+  return requisitar(`${API_COFRE}/historico?limite=5`, { token, signal });
+}
+
+export function iniciarPartidaCofre(
+  token: string, valorApostado: number, chaveIdempotencia: string,
+): Promise<{ partida: PartidaCofre; rodada: RodadaCofre | null; saldo: ResumoSaldo }> {
+  return requisitar(`${API_COFRE}/iniciar`, { token, metodo: 'POST', corpo: { valorApostado, chaveIdempotencia } });
+}
+
+export function concluirPartidaCofre(
+  token: string, partidaId: string, guardados: boolean[],
+): Promise<{ rodada: RodadaCofre; saldo: ResumoSaldo }> {
+  return requisitar(`${API_COFRE}/concluir`, { token, metodo: 'POST', corpo: { partidaId, guardados } });
+}
+
 export function obterPartidaAtivaHiLo(
   token: string,
 ): Promise<{ partida: PartidaHiLoPublica | null }> {

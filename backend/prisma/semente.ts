@@ -7,6 +7,7 @@ import { obterRegrasDadoJusto } from '../src/utilitarios/dadoJusto';
 import { obterRegrasPlinko } from '../src/utilitarios/plinko';
 import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
 import { obterRegrasHiLo } from '../src/utilitarios/hiloMico';
+import { obterRegrasCofre } from '../src/utilitarios/cofreMico';
 import { obterRegrasMicoOlimpo } from '../src/utilitarios/micoOlimpo';
 import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
 import { obterRegrasRaspadinha } from '../src/utilitarios/raspadinhaMico';
@@ -412,6 +413,24 @@ async function executarSemente(): Promise<void> {
         apostaMaxima: regrasMicoOlimpo.limitesAposta.maxima.toFixed(2),
         parametrosJson: regrasMicoOlimpo as unknown as Prisma.InputJsonValue,
         ativa: true,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    const regrasCofre = obterRegrasCofre();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: { tipoJogo_versao: { tipoJogo: 'COFRE_MICO', versao: 1 } },
+      update: {},
+      create: {
+        tipoJogo: 'COFRE_MICO',
+        versao: 1,
+        nomeExibicao: regrasCofre.nomeExibicao,
+        descricaoRegras: regrasCofre.descricaoRegras,
+        rtpTeoricoPercentual: regrasCofre.rtpTeoricoPercentual,
+        margemCasaPercentual: regrasCofre.margemCasaPercentual,
+        apostaMinima: regrasCofre.limitesAposta.minima,
+        apostaMaxima: regrasCofre.limitesAposta.maxima,
+        parametrosJson: regrasCofre,
         criadoPorId: administrador.id,
       },
     });

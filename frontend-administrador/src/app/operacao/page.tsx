@@ -39,6 +39,7 @@ const CATALOGO_MODALIDADES: {
   { tipoJogo: 'RASPADINHA_MICO', modalidade: 'ESPECIAIS_MICO', rotuloModalidade: 'Especiais Mico' },
   { tipoJogo: 'HILO_MICO', modalidade: 'ESPECIAIS_MICO', rotuloModalidade: 'Especiais Mico' },
   { tipoJogo: 'MICO_OLIMPO', modalidade: 'SLOTS_MESA', rotuloModalidade: 'Slots & Mesa' },
+  { tipoJogo: 'COFRE_MICO', modalidade: 'SLOTS_MESA', rotuloModalidade: 'Slots & Mesa' },
 ];
 
 export default function PaginaCatalogoOperacao() {

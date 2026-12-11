@@ -28,6 +28,7 @@ import {
   Sparkles,
   Trophy,
   User,
+  Vault,
   Volume2,
   VolumeX,
   Wallet,
@@ -45,6 +46,12 @@ import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
+  {
+    href: '/jogos/cofre-do-mico',
+    rotulo: 'Cofre do Mico',
+    imagem: '/imagens/jogo-cofre-do-mico.webp',
+    icone: Vault,
+  },
   {
     href: '/jogos/mico-olimpo',
     rotulo: 'Mico Olimpo',

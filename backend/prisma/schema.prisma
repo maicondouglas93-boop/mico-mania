@@ -51,6 +51,7 @@ enum TipoJogo {
   RASPADINHA_MICO
   HILO_MICO
   MICO_OLIMPO
+  COFRE_MICO
 
   @@map("tipos_jogo")
 }
@@ -243,6 +244,7 @@ model Usuario {
   partidasTorre             PartidaTorre[]
   partidasPenalti           PartidaPenalti[]
   partidasHiLo              PartidaHiLo[]
+  partidasCofre             PartidaCofre[]
   sessoesBonusMicoOlimpo    SessaoBonusMicoOlimpo[]
   partidasCrash             PartidaCrash[]
   depositosPix              DepositoPix[]
@@ -336,6 +338,7 @@ model ConfiguracaoMatematicaJogo {
 
   criadoPor            Usuario?     @relation(fields: [criadoPorId], references: [id], onDelete: SetNull)
   rodadas              RodadaJogo[]
+  partidasCofre        PartidaCofre[]
 
   @@unique([tipoJogo, versao])
   @@index([tipoJogo, ativa])
@@ -389,6 +392,7 @@ model RodadaJogo {
 
   usuario                Usuario                     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   configuracaoMatematica ConfiguracaoMatematicaJogo? @relation(fields: [configuracaoMatematicaId], references: [id], onDelete: SetNull)
+  partidaCofre           PartidaCofre?
 
   @@index([usuarioId, criadoEm])
   @@index([tipoJogo, criadoEm])
@@ -503,6 +507,28 @@ model PartidaPenalti {
   @@index([usuarioId, status])
   @@index([usuarioId, criadoEm])
   @@map("partidas_penalti")
+}
+
+/// Aposta do Cofre aguardando a decisão de quais símbolos guardar.
+model PartidaCofre {
+  id                       String   @id @default(uuid())
+  usuarioId                String   @map("usuario_id")
+  configuracaoMatematicaId String?  @map("configuracao_matematica_id")
+  chaveIdempotencia        String   @map("chave_idempotencia")
+  valorApostado            Decimal  @map("valor_apostado") @db.Decimal(18, 2)
+  simbolosIniciais         String[] @map("simbolos_iniciais")
+  rtpTeoricoPercentual     Decimal  @map("rtp_teorico_percentual") @db.Decimal(7, 4)
+  multiplicadores          Json
+  rodadaJogoId             String?  @unique @map("rodada_jogo_id")
+  criadoEm                 DateTime @default(now()) @map("criado_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  configuracaoMatematica ConfiguracaoMatematicaJogo? @relation(fields: [configuracaoMatematicaId], references: [id], onDelete: SetNull)
+  rodadaJogo RodadaJogo? @relation(fields: [rodadaJogoId], references: [id], onDelete: Restrict)
+
+  @@unique([usuarioId, chaveIdempotencia])
+  @@index([usuarioId, rodadaJogoId])
+  @@map("partidas_cofre")
 }
 
 /// Partida persistida do Hi-Lo do Mico com sequência de cartas comprometida por SHA-256.
