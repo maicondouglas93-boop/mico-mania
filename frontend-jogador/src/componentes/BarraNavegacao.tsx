@@ -19,6 +19,7 @@ import {
   Flame,
   Gift,
   LayoutGrid,
+  LockKeyhole,
   LogOut,
   Menu,
   Plus,
@@ -47,6 +48,12 @@ import { cn } from '@/utilitarios/cn';
 import { tocarCliqueBotao } from '@/utilitarios/somJogo';
 
 const JOGOS_DRAWER = [
+  {
+    href: '/jogos/codigo-do-mico',
+    rotulo: 'Código do Mico',
+    imagem: '/imagens/jogo-codigo-do-mico.webp',
+    icone: LockKeyhole,
+  },
   {
     href: '/jogos/corrida-do-mico',
     rotulo: 'Corrida do Mico',

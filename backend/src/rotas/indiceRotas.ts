@@ -15,6 +15,7 @@ import { RepositorioPenalti } from '../modelos/penaltiMicoModelo';
 import { RepositorioHiLo } from '../modelos/hiloMicoModelo';
 import type { RepositorioCofre } from '../modelos/cofreMicoModelo';
 import type { RepositorioCorrida } from '../modelos/corridaMicoModelo';
+import type { RepositorioCodigo } from '../modelos/codigoMicoModelo';
 import { RepositorioMicoOlimpo } from '../modelos/micoOlimpoModelo';
 import { RepositorioRoleta } from '../modelos/roletaModelo';
 import { RepositorioSaque } from '../modelos/saqueModelo';
@@ -76,6 +77,7 @@ import { criarPenaltiMicoRotas } from './penaltiMicoRotas';
 import { criarHiLoMicoRotas } from './hiloMicoRotas';
 import { criarCofreMicoRotas } from './cofreMicoRotas';
 import { criarCorridaMicoRotas } from './corridaMicoRotas';
+import { criarCodigoMicoRotas } from './codigoMicoRotas';
 import { criarMicoOlimpoRotas } from './micoOlimpoRotas';
 import { criarKenoMicoRotas } from './kenoMicoRotas';
 import { criarRaspadinhaMicoRotas } from './raspadinhaMicoRotas';
@@ -105,6 +107,7 @@ export interface RepositoriosApi {
   hilo?: RepositorioHiLo;
   cofre?: RepositorioCofre;
   corrida?: RepositorioCorrida;
+  codigo?: RepositorioCodigo;
   micoOlimpo?: RepositorioMicoOlimpo;
   auditoria: RepositorioAuditoria;
   deposito: RepositorioDeposito;
@@ -545,6 +548,13 @@ export function criarRotasApi(dependencias: DependenciasRotasApi): Router {
       '/jogos/corrida-do-mico',
       limitadorJogos,
       criarCorridaMicoRotas(dependencias.repositorios.corrida, autenticacaoObrigatoria),
+    );
+  }
+  if (dependencias.repositorios.codigo) {
+    roteador.use(
+      '/jogos/codigo-do-mico',
+      limitadorJogos,
+      criarCodigoMicoRotas(dependencias.repositorios.codigo, autenticacaoObrigatoria),
     );
   }
   if (micoOlimpoServico) {

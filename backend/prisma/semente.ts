@@ -9,6 +9,7 @@ import { obterRegrasPenalti } from '../src/utilitarios/penaltiMico';
 import { obterRegrasHiLo } from '../src/utilitarios/hiloMico';
 import { obterRegrasCofre } from '../src/utilitarios/cofreMico';
 import { obterRegrasCorrida } from '../src/utilitarios/corridaMico';
+import { obterRegrasCodigo } from '../src/utilitarios/codigoMico';
 import { obterRegrasMicoOlimpo } from '../src/utilitarios/micoOlimpo';
 import { obterRegrasKeno } from '../src/utilitarios/kenoMico';
 import { obterRegrasRaspadinha } from '../src/utilitarios/raspadinhaMico';
@@ -450,6 +451,24 @@ async function executarSemente(): Promise<void> {
         apostaMinima: regrasCorrida.limitesAposta.minima,
         apostaMaxima: regrasCorrida.limitesAposta.maxima,
         parametrosJson: regrasCorrida,
+        criadoPorId: administrador.id,
+      },
+    });
+
+    const regrasCodigo = obterRegrasCodigo();
+    await prisma.configuracaoMatematicaJogo.upsert({
+      where: { tipoJogo_versao: { tipoJogo: 'CODIGO_MICO', versao: 1 } },
+      update: {},
+      create: {
+        tipoJogo: 'CODIGO_MICO',
+        versao: 1,
+        nomeExibicao: regrasCodigo.nomeExibicao,
+        descricaoRegras: regrasCodigo.descricaoRegras,
+        rtpTeoricoPercentual: regrasCodigo.rtpTeoricoPercentual,
+        margemCasaPercentual: regrasCodigo.margemCasaPercentual,
+        apostaMinima: regrasCodigo.limitesAposta.minima,
+        apostaMaxima: regrasCodigo.limitesAposta.maxima,
+        parametrosJson: regrasCodigo,
         criadoPorId: administrador.id,
       },
     });

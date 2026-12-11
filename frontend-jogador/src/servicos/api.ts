@@ -1946,6 +1946,44 @@ export function obterRegrasHiLo(): Promise<RegrasHiLo> {
   return requisitar('/api/jogos/hilo/regras');
 }
 
+export type SimboloCodigo = 'sol' | 'lua' | 'folha' | 'gema';
+export type CombinacaoCodigo = [SimboloCodigo, SimboloCodigo, SimboloCodigo];
+
+export interface RegrasCodigo {
+  simbolos: SimboloCodigo[];
+  rtpTeoricoPercentual: number;
+  limitesAposta: { minima: number; maxima: number };
+  multiplicadores: number[];
+  probabilidades: number[];
+}
+
+export interface RodadaCodigo {
+  id: string;
+  palpite: CombinacaoCodigo;
+  codigo: CombinacaoCodigo;
+  acertos: number;
+  valorApostado: number;
+  valorPremio: number;
+  lucroLiquido: number;
+}
+
+const API_CODIGO = '/api/jogos/codigo-do-mico';
+
+export function obterRegrasCodigo(signal?: AbortSignal): Promise<RegrasCodigo> {
+  return requisitar(`${API_CODIGO}/regras`, { signal });
+}
+
+export function apostarCodigo(
+  token: string,
+  corpo: { palpite: CombinacaoCodigo; valorApostado: number; chaveIdempotencia: string },
+): Promise<{ rodada: RodadaCodigo; saldo: ResumoSaldo }> {
+  return requisitar(`${API_CODIGO}/apostar`, { token, metodo: 'POST', corpo });
+}
+
+export function listarHistoricoCodigo(token: string, signal?: AbortSignal): Promise<ResultadoPaginado<RodadaCodigo>> {
+  return requisitar(`${API_CODIGO}/historico?limite=5`, { token, signal });
+}
+
 export type SimboloCofre = 'moeda' | 'chave' | 'esmeralda' | 'coroa' | 'estrela';
 export type CombinacaoCofre = 'trio' | 'tesouro' | 'par';
 type MultiplicadoresCofre = Record<CombinacaoCofre, number>;

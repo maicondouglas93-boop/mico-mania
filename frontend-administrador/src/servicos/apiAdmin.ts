@@ -99,7 +99,8 @@ export type TipoJogo =
   | 'HILO_MICO'
   | 'MICO_OLIMPO'
   | 'COFRE_MICO'
-  | 'CORRIDA_MICO';
+  | 'CORRIDA_MICO'
+  | 'CODIGO_MICO';
 
 export interface ResumoAuditoriaPlataforma {
   totalUsuarios: number;
